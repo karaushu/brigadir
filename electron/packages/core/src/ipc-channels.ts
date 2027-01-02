@@ -640,8 +640,8 @@ export const ipcTable = {
 		kind: 'invoke',
 		channel: 'todo:list-menu',
 		class: 'client',
-		arity: 1,
-		validate: (a) => a.length === 1 && isTodoListId(a[0]),
+		arity: 2,
+		validate: (a) => a.length === 2 && isTodoListId(a[0]) && typeof a[1] === 'boolean',
 	},
 	todoItemMenu: {
 		kind: 'invoke',
@@ -893,7 +893,8 @@ export const ipcTable = {
 			['apply', 'cancel', 'secret', 'start', 'decline', 'close', 'reply', 'joint'].includes(
 				a[2] as string
 			) &&
-			(a[3] === null || (typeof a[3] === 'string' && a[3].length <= 500)),
+			// A split of a to-do list carries the person's moves (spec/coordinator#propose-list).
+			(a[3] === null || (typeof a[3] === 'string' && a[3].length <= 20_000)),
 	},
 	undoBrigadirCard: {
 		kind: 'invoke',

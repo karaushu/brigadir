@@ -6170,6 +6170,34 @@ const uk = {
 	'Leave the time in the text': 'Залишити час у тексті',
 	// spec/todo-and-slack-inbox#todo-task, spec/todo-and-slack-inbox#todo-offer
 	'Done by agent': 'Зроблено агентом',
+	// spec/todo-and-slack-inbox#todo-take, spec/todo-and-slack-inbox#todo-progress
+	'Take on': 'Взяти в роботу',
+	'Take the list on': 'Взяти список у роботу',
+	'The coordinator splits the list into tasks and shows them to you first':
+		'Координатор розділить список на задачі й спершу покаже їх тобі',
+	'Take on the to-do list «{name}»': 'Взяти в роботу список справ «{name}»',
+	'Take on the to-do «{title}» from the list «{name}»':
+		'Взяти в роботу справу «{title}» зі списку «{name}»',
+	'Ready, the rest is in progress': 'Готово, решта в роботі',
+	'PR closed, the to-do stays open': 'PR закрито, справа лишилась відкритою',
+	'Open PR #{n}': 'Відкрити PR #{n}',
+	'To-do lists': 'Списки справ',
+	'To-dos of the task': 'Справи',
+	'{n} of {total} ready': '{n} з {total} готові',
+	'Ready (to-do)': 'Готово',
+	// spec/coordinator#propose-list
+	'Left for you': 'Лишаються тобі',
+	'Change where the to-do goes': 'Змінити, куди піде справа',
+	'Now in the task «{title}»': 'Зараз у задачі «{title}»',
+	'Now left for you': 'Зараз лишається тобі',
+	'As a separate task': 'Окремою задачею',
+	'Its own agent and its own PR': 'Свій агент і свій PR',
+	'Move to a task': 'Перенести до задачі',
+	'Leave it to me': 'Лишити мені',
+	'The to-do stays in Todo without a task': 'Справа залишиться в Todo без задачі',
+	'Marking a to-do ready': 'Позначає справу готовою',
+	'Marked a to-do ready': 'Позначив справу готовою',
+	'Could not mark the to-do ready': 'Справу не позначено готовою',
 	'Could not link the task to the to-do.': 'Не вдалося повʼязати задачу зі справою.',
 	'Added to Todo': 'Додано в Todo',
 	'Suggesting a to-do': 'Пропонує справу',
@@ -7289,6 +7317,50 @@ export function moreCases(locale: Locale, count: number, bot: string): string {
 		return `Ще ${number} ${forms[form]} від ${bot}`;
 	}
 	return `${number} more ${count === 1 ? 'case' : 'cases'} from ${bot}`;
+}
+/** spec/todo-and-slack-inbox#todo-progress: `2 wait for you`, four forms for uk. */
+export function todoStandCount(
+	locale: Locale,
+	stand: 'done' | 'you' | 'working' | 'own',
+	count: number
+): string {
+	const number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'uk') {
+		const forms = {
+			done: { one: 'виконана', few: 'виконані', many: 'виконано', other: 'виконано' },
+			you: { one: 'чекає тебе', few: 'чекають тебе', many: 'чекають тебе', other: 'чекають тебе' },
+			working: { one: 'у роботі', few: 'у роботі', many: 'у роботі', other: 'у роботі' },
+			own: { one: 'твоя', few: 'твої', many: 'твоїх', other: 'твої' },
+		}[stand];
+		return `${number} ${ukForm(count, forms)}`;
+	}
+	return `${number} ${
+		{
+			done: 'done',
+			you: count === 1 ? 'waits for you' : 'wait for you',
+			working: 'in progress',
+			own: 'yours',
+		}[stand]
+	}`;
+}
+/** The pull requests of a list's tasks: `2 PRs · 1 merged`; empty without any. */
+export function todoPRCount(locale: Locale, count: number, merged: number): string {
+	if (!count) return '';
+	const number = (value: number) => new Intl.NumberFormat(locale).format(value),
+		prs = locale === 'uk' || count === 1 ? 'PR' : 'PRs';
+	return [
+		`${number(count)} ${prs}`,
+		...(merged ? [`${number(merged)} ${locale === 'uk' ? 'змерджено' : 'merged'}`] : []),
+	].join(' · ');
+}
+/** spec/coordinator#propose-list: `6 of 8 to-dos`; uk names the to-dos by the first number. */
+export function splitTodosCount(locale: Locale, count: number, total: number): string {
+	const number = (value: number) => new Intl.NumberFormat(locale).format(value);
+	if (locale === 'uk') {
+		const forms = { one: 'справа', few: 'справи', many: 'справ', other: 'справи' };
+		return `${number(count)} ${forms[new Intl.PluralRules('uk').select(count) as keyof typeof forms]} із ${number(total)}`;
+	}
+	return `${number(count)} of ${number(total)} ${total === 1 ? 'to-do' : 'to-dos'}`;
 }
 /** spec/coordinator#propose-tasks: `Create 2 tasks`, four forms for uk. */
 export function createTasksLabel(locale: Locale, count: number): string {

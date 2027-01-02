@@ -34,7 +34,7 @@ const list = (id: string, owner: string | null, items: TodoItem[] = []): TodoLis
 });
 const groups = () =>
 	renderToStaticMarkup(
-		<SidebarTodo locale="en" projects={[project]} selected={null} onOpen={() => {}} />
+		<SidebarTodo locale="en" projects={[project]} tasks={[]} selected={null} onOpen={() => {}} />
 	)
 		.split('<section')
 		.slice(1)
@@ -62,7 +62,13 @@ describe('spec/todo-and-slack-inbox#todo-entry the Todo sidebar', () => {
 	it('has Today over the lists, with what is due or comes today (spec/todo-and-slack-inbox#todo-today)', () => {
 		const show = () =>
 			renderToStaticMarkup(
-				<SidebarTodo locale="en" projects={[project]} selected={null} onOpen={() => {}} />
+				<SidebarTodo
+					locale="en"
+					projects={[project]}
+					tasks={[]}
+					selected={null}
+					onOpen={() => {}}
+				/>
 			).split('<section')[0]!;
 		const remind = { at, timeZone: 'Europe/Kyiv', repeat: null, firedAt: at };
 		hoisted.lists = [

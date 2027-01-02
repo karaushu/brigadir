@@ -1,11 +1,14 @@
 import { expect, it } from 'vitest';
 import {
+	answeredTasks,
 	chosenTasks,
 	coordinatorWorkText,
 	fileOverlaps,
 	isOrderCard,
 	isTasksCard,
 	proposedAfter,
+	taskTodosText,
+	tasksAnswer,
 	waitsInCircle,
 	type ProposedTask,
 } from './coordinator-work';
@@ -83,4 +86,41 @@ it('refuses broken cards of a chat journal', () => {
 	};
 	expect(isOrderCard(order)).toBe(true);
 	expect(isOrderCard({ ...order, after: {} })).toBe(false);
+});
+
+it('replays the moves of a to-do list split (spec/coordinator#propose-list)', () => {
+	const todo = (id: string) => ({ id: `item-${id}`, title: id.toUpperCase() });
+	const card = {
+		items: [
+			item('One', { todos: [todo('a'), todo('b')] }),
+			item('Two', { todos: [todo('c')], after: 0 }),
+		],
+		rest: [todo('d')],
+	};
+	const answer = tasksAnswer(new Set([1, 0, 2]), [
+		{ todo: 'item-c', to: 0 },
+		{ todo: 'item-b', to: 'new' },
+		{ todo: 'item-a', to: 'me' },
+		{ todo: 'item-d', to: 0 },
+		{ todo: 'item-x', to: 0 },
+		{ todo: 'item-d', to: 9 },
+	]);
+	const { card: moved, chosen } = answeredTasks(card, answer);
+	expect(moved.items.map((one) => [one.title, one.todos!.map(({ id }) => id)])).toEqual([
+		['One', ['item-c', 'item-d']],
+		['Two', []],
+		['B', ['item-b']],
+	]);
+	expect(moved.rest).toEqual([todo('a')]);
+	// A task with no to-dos left is not created, and the order of the rest still fits.
+	expect(chosen).toEqual([0, 2]);
+	// The first choice, and a card without a list.
+	expect(answeredTasks(card, undefined)).toEqual({ card, chosen: [0, 1] });
+	expect(answeredTasks({ items: [item('A')] }, '0').chosen).toEqual([0]);
+});
+it('ends a prompt with the to-dos of the task', () => {
+	const one = { id: 'item-a', title: 'A', description: 'why\nhow' };
+	expect(taskTodosText('Release', [one])).toContain('- [item-a] A\n  why\n  how');
+	expect(taskTodosText('Release', [one])).not.toContain('todo_ready');
+	expect(taskTodosText('Release', [one, { ...one, id: 'item-b' }])).toContain('todo_ready');
 });

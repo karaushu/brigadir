@@ -70,7 +70,11 @@ import {
 	compactedSinceAnswer,
 	coordinatorHistory,
 	decisionCards,
-	chosenTasks,
+	answeredTasks,
+	openTodoItems,
+	taskTodosText,
+	type ProposedTodo,
+	type TodoList,
 	isAllCoordinatorChat,
 	type Goal,
 	type GoalChange,
@@ -2676,8 +2680,9 @@ export class BrigadirChats {
 	/** spec/coordinator#propose-tasks: a split on one card; the person picks what to create. */
 	private async proposeTasks(chat: string, args: Record<string, unknown>, signal: AbortSignal) {
 		if (!isCoordinatorChat(chat)) throw new Error('Only a coordinator proposes several tasks.');
+		const list = typeof args.list === 'string' ? await this.todoListOf(args.list.trim()) : null;
 		const projects = await this.deps.projects(),
-			own = (await this.meta(chat))?.project,
+			own = (await this.meta(chat))?.project ?? (args.project ? undefined : list?.project),
 			named = typeof args.project === 'string' ? args.project.trim().toLowerCase() : '',
 			project = projects.find((item) =>
 				own ? item.id === own : item.id === args.project || item.name.toLowerCase() === named
@@ -2686,9 +2691,12 @@ export class BrigadirChats {
 			throw new Error(
 				`Name the project. Projects: ${projects.map((item) => item.name).join(', ')}`
 			);
+		if (list && list.project !== project.id)
+			throw new Error(`The list «${list.name}» belongs to another project.`);
 		const items: ProposedTask[] = [],
-			asked = Array.isArray(args.tasks) ? args.tasks.filter(isRecord) : [];
-		for (const item of asked) {
+			asked = Array.isArray(args.tasks) ? args.tasks.filter(isRecord) : [],
+			todos = await this.splitTodos(list, asked);
+		for (const [index, item] of asked.entries()) {
 			const title = String(item.title ?? '').slice(0, 80),
 				after = typeof item.after === 'string' ? item.after.trim() : '',
 				earlier = items.findIndex((one) => one.title.toLowerCase() === after.toLowerCase());
@@ -2706,6 +2714,7 @@ export class BrigadirChats {
 				start: item.start === 'backlog' ? 'backlog' : 'now',
 				chosen: item.optional !== true,
 				...(first !== undefined ? { after: first } : {}),
+				...(todos?.tasks[index]!.length ? { todos: todos.tasks[index]! } : {}),
 				...(typeof item.note === 'string' && item.note.trim()
 					? { note: item.note.trim().slice(0, 300) }
 					: {}),
@@ -2718,6 +2727,12 @@ export class BrigadirChats {
 			project: project.name,
 			title: String(args.title ?? '').slice(0, 120),
 			items,
+			...(list && todos
+				? {
+						list: { id: list.id, name: list.name.trim() || 'Untitled list' },
+						rest: todos.rest,
+					}
+				: {}),
 			state: 'proposed',
 		};
 		const row = await this.card(chat, card);
@@ -2730,7 +2745,7 @@ export class BrigadirChats {
 			prompt: items.map((item) => `- ${item.title}`).join('\n'),
 			at: row.at,
 		});
-		const chosen = chosenTasks(card, value);
+		const { card: answered, chosen } = answeredTasks(card, value);
 		if (action !== 'start' || signal.aborted || !chosen.length) {
 			await this.card(chat, { ...card, state: 'declined' });
 			return 'declined';
@@ -2738,24 +2753,92 @@ export class BrigadirChats {
 		await this.checkPause();
 		signal.throwIfAborted();
 		const origin = await this.meta(chat);
-		const made = await createProposed(items, chosen, project.id, (task) =>
-			this.deps.createTask({
+		// The to-dos as they are now: the person may have changed their words while the card waited.
+		const fresh = list && (await this.todoListOf(list.id).catch(() => null));
+		const made = await createProposed(answered.items, chosen, project.id, (task, item) => {
+			const own = (item.todos ?? []).map(
+				({ id, title }) =>
+					fresh?.items.find((one) => one.id === id) ?? { id, title, description: '' }
+			);
+			return this.deps.createTask({
 				...(origin ? { chat: origin } : {}),
 				projectId: project.id,
 				alsoProjects: [],
 				baseRef: null,
 				...task,
-			})
+				title: task.title.slice(0, 80),
+				...(list && own.length
+					? { prompt: `${task.prompt}\n\n${taskTodosText(list.name, own)}` }
+					: {}),
+			});
+		});
+		const links = new Map(
+			made.flatMap((item) =>
+				item.task
+					? (item.todos ?? []).map(
+							({ id }) => [id, { ...item.task!, title: item.title.slice(0, 80) }] as const
+						)
+					: []
+			)
 		);
+		// The tasks are there already: a list deleted meanwhile does not take them back.
+		if (list && links.size) await this.deps.todo?.take?.(list.id, row.at, links).catch(() => {});
 		await this.card(chat, {
-			...card,
+			...answered,
 			items: made,
 			state: 'created',
 		});
 		return {
-			created: made.flatMap((item) => (item.task ? [{ id: item.task.id, title: item.title }] : [])),
+			created: made.flatMap((item) =>
+				item.task
+					? [
+							{
+								id: item.task.id,
+								title: item.title,
+								...(item.todos ? { todos: item.todos.map((one) => one.title) } : {}),
+							},
+						]
+					: []
+			),
 			failed: made.flatMap((item) => (item.failed ? [item.title] : [])),
-			notChosen: items.flatMap((item, index) => (chosen.includes(index) ? [] : [item.title])),
+			notChosen: answered.items.flatMap((item, index) =>
+				chosen.includes(index) ? [] : [item.title]
+			),
+			...(list ? { leftForThePerson: (answered.rest ?? []).map((item) => item.title) } : {}),
+		};
+	}
+	private async todoListOf(id: string): Promise<TodoList> {
+		const list = (await this.todoStore().lists()).find((one) => one.id === id);
+		if (!list) throw new Error(`No to-do list ${id}. Call todo_lists for the ids.`);
+		return list;
+	}
+	/** spec/coordinator#propose-list: the to-dos of each asked task, checked, and the open ones left over. */
+	private async splitTodos(list: TodoList | null, asked: readonly Record<string, unknown>[]) {
+		const named = asked.map((item) => (Array.isArray(item.todos) ? item.todos.map(String) : []));
+		if (!list) {
+			if (named.some((ids) => ids.length))
+				throw new Error('todos needs list, the id of their list.');
+			return null;
+		}
+		const covered = (await this.deps.todo?.covered?.(list)) ?? new Set<string>(),
+			seen = new Set<string>();
+		const tasks = named.map((ids) =>
+			ids.map((id): ProposedTodo => {
+				const item = list.items.find((one) => one.id === id);
+				if (!item) throw new Error(`${id} is not on the list «${list.name}».`);
+				if (item.done) throw new Error(`«${item.title}» is done already.`);
+				if (covered.has(id)) throw new Error(`«${item.title}» has an open task already.`);
+				if (seen.has(id)) throw new Error(`«${item.title}» is in two tasks.`);
+				seen.add(id);
+				return { id, title: item.title };
+			})
+		);
+		if (!seen.size) throw new Error('Name the to-dos of each task in todos.');
+		return {
+			tasks,
+			rest: openTodoItems(list)
+				.filter((item) => !seen.has(item.id) && !covered.has(item.id))
+				.map(({ id, title }) => ({ id, title })),
 		};
 	}
 	/** spec/coordinator#task-order: a backlog task starts after another one, or no longer waits; the card has `Undo`. */

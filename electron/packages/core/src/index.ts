@@ -113,6 +113,7 @@ export * from './pr-nudge';
 export * from './knowledge';
 export * from './notes';
 export * from './todo';
+export * from './todo-work';
 export * from './todo-reminder';
 export * from './todo-event';
 export * from './todo-when';

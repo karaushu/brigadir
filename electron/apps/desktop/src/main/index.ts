@@ -25,6 +25,7 @@ import {
 	todoProjectOf,
 	todoSuggestTool,
 	todoToolReminder,
+	todoReadyTool,
 	todoRemindTool,
 	type TodoToolStore,
 } from './todo-tools';
@@ -242,9 +243,11 @@ import {
 	type TodoRemind,
 	type TodoTaskLink,
 	isTodoTool,
+	taskPRClosed,
 	newTodoRemind,
 	todoEventText,
 	type TodoList,
+	type PullRequestSummary,
 	type EditorMenuState,
 	type MenuContext,
 	type TaskKey,
@@ -1356,6 +1359,7 @@ const sessions = new Sessions(
 					return task;
 				});
 			if (method === 'todo_lists') return todoListsTool(store, projects, str('project') || null);
+			if (method === 'todo_ready') return todoReadyTool(store, key, str('item'));
 			if (method === 'todo_remind') return todoRemindTool(store, str('item'), await reminder(args));
 			const project = str('project')
 				? todoProjectOf(projects, str('project'))
@@ -2070,7 +2074,35 @@ function todoTools(): TodoToolStore {
 		lists: async () => (await sharedTodoStore()).lists(),
 		setRemind: async (listId, itemId, reminder) =>
 			(await sharedTodoStore()).updateItem(listId, itemId, reminder ?? { remind: null, on: null }),
+		covered: coveredTodos,
+		take: async (listId, at, links) => (await sharedTodoStore()).take(listId, at, links),
+		setReady: async (listId, itemId) => (await sharedTodoStore()).setReady(listId, itemId),
 	};
+}
+/** spec/todo-and-slack-inbox#todo-take: the list's to-dos with an open task; one whose pull request was closed is free again. */
+async function coveredTodos(list: TodoList): Promise<ReadonlySet<string>> {
+	const { tasks } = await sessions.workspace(),
+		open = list.items.flatMap((item) => {
+			const task = tasks.find(
+				(one) => one.projectId === item.task?.projectId && one.id === item.task.id
+			);
+			return task && task.status !== 'completed' ? [{ item, task }] : [];
+		}),
+		prs = new Map<string, { pr: PullRequestSummary }[]>();
+	if (appliedSettings.modules.pullRequests)
+		for (const project of new Set(open.map(({ task }) => task.projectId)))
+			prs.set(
+				project,
+				await pullRequests.list(project, null).then(
+					({ repos }) => repos.flatMap((repo) => repo.prs.map((pr) => ({ pr }))),
+					() => []
+				)
+			);
+	return new Set(
+		open
+			.filter(({ task }) => !taskPRClosed(task, prs.get(task.projectId) ?? []))
+			.map(({ item }) => item.id)
+	);
 }
 let todoStoreOnce: Promise<TodoStore> | undefined;
 const sharedTodoStore = () =>
@@ -7100,14 +7132,17 @@ void app.whenReady().then(async () => {
 	handle('todo:move-item', async (id: string, item: string, to: string) =>
 		(await todoStore).moveItem(id, item, to)
 	);
-	handleClient('todo:list-menu', async (client) => {
+	handleClient('todo:list-menu', async (client, _list: string, take: boolean) => {
 		const locale = currentLocale();
 		return (await ui.menu(client, [
+			...(take
+				? [{ id: 'take', label: t(locale, 'Take on'), icon: todoListMenuIcons.take }, null]
+				: []),
 			{ id: 'rename', label: t(locale, 'Rename'), icon: todoListMenuIcons.rename },
 			{ id: 'project', label: t(locale, 'Move to project'), icon: todoListMenuIcons.project },
 			null,
 			{ id: 'delete', label: t(locale, 'Delete'), icon: todoListMenuIcons.delete },
-		])) as 'rename' | 'project' | 'delete' | null;
+		])) as 'take' | 'rename' | 'project' | 'delete' | null;
 	});
 	handleClient(
 		'todo:item-menu',

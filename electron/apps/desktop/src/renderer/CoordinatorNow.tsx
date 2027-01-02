@@ -4,6 +4,8 @@ import {
 	t,
 	taskPRStageText,
 	taskPRWaits,
+	todoListName,
+	todoProgress,
 	type AgentTask,
 	type CoordinatorDecision,
 	type CoordinatorNow,
@@ -17,17 +19,33 @@ import {
 	type TaskOverlap,
 	type TaskPR,
 	type TodoEntry,
+	type TodoFacts,
+	type TodoList,
+	type TodoProgress,
 } from '@brigadir/core';
 import { DueTodoRow } from './DueTodos';
 import { DecidedList, SharedFiles } from './CoordinatorWork';
 import { GoalView } from './GoalCard';
 import { answerPending } from './pending-permissions';
+import { TodoProgressCard } from './TodoProgress';
 import { RouteBars } from './ProjectRoute';
 import { statusLabels, taskActivityText } from './task-line';
 import { Button, StatusIcon } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import s from './CoordinatorNow.module.css';
 
+export type NowTodoList = { list: TodoList; progress: TodoProgress };
+/** spec/coordinator#now-lists: the project's lists with a to-do whose task is open. */
+export const nowLists = (
+	lists: readonly TodoList[] | null,
+	project: string,
+	facts: TodoFacts
+): NowTodoList[] =>
+	(lists ?? []).flatMap((list) => {
+		if (list.project !== project || !list.items.some((item) => item.task && !item.done)) return [];
+		const progress = todoProgress(list, facts);
+		return progress.counts.you + progress.counts.working ? [{ list, progress }] : [];
+	});
 /** How many backlog tasks `Next` lists before `Show all`. */
 const nextLimit = 5;
 export type NowProps = {
@@ -64,6 +82,8 @@ export function NowList({
 	onTodoFailed = () => {},
 	onCloseGoal,
 	onSetGoal,
+	lists = [],
+	onOpenList = () => {},
 	matters = [],
 	decided = work?.decided ?? [],
 	onOpenMatter = () => {},
@@ -83,6 +103,8 @@ export function NowList({
 	/** The project's to-dos whose reminder went off. */ todos?: readonly TodoEntry[];
 	onOpenTodo?(entry: TodoEntry): void;
 	onTodoFailed?(): void;
+	/** spec/coordinator#now-lists: the to-do lists agents work on. */ lists?: readonly NowTodoList[];
+	onOpenList?(list: TodoList): void;
 	/** `Remove goal`, and `Close` of a reached one. */ onCloseGoal?(goal: Goal): void;
 	/** Asks the coordinator to set a goal; offered while the project has none. */ onSetGoal?(): void;
 	/** Asks the coordinator which of the two goes first. */ onAdvise?(overlap: TaskOverlap): void;
@@ -171,7 +193,7 @@ export function NowList({
 			: taskActivityText(locale, task);
 	};
 	if (
-		![needsYou, todos, inProgress, next, completedToday, goals, matters, decided].some(
+		![needsYou, todos, lists, inProgress, next, completedToday, goals, matters, decided].some(
 			(items) => items.length
 		)
 	)
@@ -201,6 +223,20 @@ export function NowList({
 					onClose={onCloseGoal}
 				/>
 			))}
+			{lists.length > 0 && (
+				<section className={s.lists} aria-label={t(locale, 'To-do lists')}>
+					{lists.map(({ list, progress }) => (
+						<TodoProgressCard
+							key={list.id}
+							name={todoListName(locale, list)}
+							progress={progress}
+							size={size}
+							locale={locale}
+							onOpen={() => onOpenList(list)}
+						/>
+					))}
+				</section>
+			)}
 			<NowSection
 				size={size}
 				label={t(locale, 'Needs you')}

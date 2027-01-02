@@ -12,8 +12,11 @@ import {
 	newTodoRemind,
 	todoListsText,
 	todoRemindText,
+	todosOfTask,
+	type TaskKey,
 	type TodoList,
 	type TodoRemind,
+	type TodoTaskLink,
 } from '@brigadir/core';
 
 /**
@@ -34,6 +37,12 @@ export type TodoToolStore = {
 	lists(): Promise<TodoList[]>;
 	/** `todo_remind` — sets, changes or (null) removes an item's reminder, by a time or by an event. */
 	setRemind(listId: string, itemId: string, reminder: TodoToolReminder | null): Promise<unknown>;
+	/** spec/todo-and-slack-inbox#todo-take: the list's to-dos that an open task covers already. */
+	covered?(list: TodoList): Promise<ReadonlySet<string>>;
+	/** The list is given to agents: its to-dos get the tasks made for them, in one write. */
+	take?(listId: string, at: string, links: ReadonlyMap<string, TodoTaskLink>): Promise<unknown>;
+	/** `todo_ready`: the agent ticked off a to-do of its task. */
+	setReady?(listId: string, itemId: string): Promise<unknown>;
 };
 export type TodoToolProject = { id: string; name: string };
 /** A time, or an event to wait for (spec/todo-and-slack-inbox#todo-event). */
@@ -168,6 +177,28 @@ export async function todoRemindTool(
 	return remind
 		? `Reminder on «${target.title}»: ${reminderText(remind)}.`
 		: `Removed the reminder of «${target.title}».`;
+}
+
+/** `todo_ready` — a to-do of this very task is done while the task goes on (spec/todo-and-slack-inbox#todo-take). */
+export async function todoReadyTool(
+	store: TodoToolStore,
+	task: TaskKey,
+	item: string
+): Promise<string> {
+	const own = todosOfTask(await store.lists(), task),
+		wanted = item.trim().toLowerCase(),
+		found =
+			own.find((one) => one.item.id === wanted) ??
+			own.find((one) => one.item.title.trim().toLowerCase() === wanted);
+	if (!found)
+		throw new Error(
+			own.length
+				? `«${item}» is not a to-do of this task. Its to-dos: ${own.map((one) => `[${one.item.id}] ${one.item.title}`).join('; ')}.`
+				: 'This task has no to-dos.'
+		);
+	await store.setReady?.(found.list.id, found.item.id);
+	const left = own.filter((one) => one !== found && !one.item.done && !one.item.task?.ready).length;
+	return `«${found.item.title}» is marked ready. ${left ? `${left} more to go.` : 'It was the last one.'} The person sees it; the to-do is checked when this task is completed.`;
 }
 
 /** `todo_lists` — every list, or one project's (`none` — the lists without one). */

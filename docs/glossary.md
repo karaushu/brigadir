@@ -700,7 +700,10 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | At a time, On an event | За часом, За подією | What a reminder waits for: a time, or `A PR is merged` · `PR злито`, `A task is completed` · `Задачу завершено`, `CI fails` · `Впав CI`. | «тригер» (that is a bot's) |
 | Today | Сьогодні | The screen of the to-dos of all lists by when they come: `Due now` · `Настав час`, `Next 7 days` · `Наступні 7 днів`, `Waiting for an event` · `Чекають на подію`. | «Прострочені» |
 | Due to-dos | Справи, яким настав час | The to-dos whose reminder went off, in the coordinator of all projects. | |
-| Done by agent | Зроблено агентом | The chip of a to-do checked because its task was completed. | |
+| Done by agent | Зроблено агентом | The line of a to-do checked because its task was completed. | |
+| Take on | Взяти в роботу | Gives a to-do list, or one to-do, to the coordinator, which splits it into tasks: `Take the list on` · `Взяти список у роботу`. | «Запустити» (nothing starts yet) |
+| N wait for you · N yours | N чекають тебе · N твої | The progress of a list: to-dos whose task waits for the person, and those with no task. | |
+| Left for you | Лишаються тобі | On the card of a split: the to-dos in no task. | |
 | Due · 17:00 | Пора · 17:00 | The chip of a to-do whose reminder went off and is not done yet. | «Прострочено» (that is a deadline) |
 
 ### Brigadir memory
@@ -891,6 +894,7 @@ not decline. Tools of other servers are not translated: `server · tool`, as the
 | `create_task` | Proposing a task · Пропонує задачу | Proposed a task · Запропонував задачу | Could not propose a task · Задачу не запропоновано |
 | `propose_tasks` | Proposing tasks · Пропонує задачі | Proposed tasks · Запропонував задачі | Could not propose tasks · Задачі не запропоновано |
 | `goal_set` | Setting a goal · Ставить ціль | Set a goal · Поставив ціль | Could not set the goal · Ціль не поставлено |
+| `todo_ready` | Marking a to-do ready · Позначає справу готовою | Marked a to-do ready · Позначив справу готовою | Could not mark the to-do ready · Справу не позначено готовою |
 | `task_after` | Setting the order of tasks · Задає порядок задач | Set the order of tasks · Задав порядок задач | Could not set the order of tasks · Порядок задач не задано |
 | `add_folder` | Adding a folder · Додає теку | Added a folder · Додав теку | Could not add the folder · Теку не додано |
 | `browser_open` | Opening the page · Відкриває сторінку | Opened the page · Відкрив сторінку | Could not open the page · Сторінку не відкрито |

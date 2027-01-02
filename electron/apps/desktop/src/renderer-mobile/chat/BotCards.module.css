@@ -126,7 +126,7 @@
 	padding: 0;
 	list-style: none;
 }
-.tasks > li > * {
+.tasks > li > :not(ul, h4) {
 	display: flex;
 	align-items: flex-start;
 	gap: 12px;
@@ -139,7 +139,7 @@
 .tasks > li > :is(label, button):active {
 	background: var(--segment-press);
 }
-.tasks > li > * > :first-child {
+.tasks > li > :not(ul, h4) > :first-child {
 	flex: none;
 	margin-top: 1px;
 }
@@ -163,4 +163,52 @@
 }
 .tasks small[data-failed] {
 	color: var(--red);
+}
+/* spec/coordinator#propose-list: the to-dos of a task, and those left for the person. */
+.tasks h4 {
+	padding: 12px 8px 2px;
+	font-size: 13px;
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--fg2);
+}
+.todos {
+	margin: 0;
+	padding: 0 0 6px 34px;
+	list-style: none;
+}
+.tasks h4 + .todos {
+	padding-left: 0;
+}
+.todos > li {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	min-height: 44px;
+	padding-left: 8px;
+	font-size: 14px;
+	line-height: 19px;
+	color: var(--fg2);
+}
+.todos > li > svg {
+	flex: none;
+	color: var(--fg3);
+}
+.todos > li > span {
+	flex: 1;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.todos > li > button {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 10px;
+	color: var(--fg3);
+}
+.todos > li > button:active {
+	background: var(--segment-press);
 }

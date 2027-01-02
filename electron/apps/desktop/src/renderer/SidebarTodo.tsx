@@ -1,5 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
+	takeableTodos,
+	type AgentTask,
 	t,
 	todoCount,
 	todoCountsLine,
@@ -20,6 +22,7 @@ import { toastError } from './ui/Toast';
 import { RenameDialog } from './RenameTask';
 import { ListGroup, ListRow } from './ui/SectionList';
 import { addTodoListToCache, markFreshTodoList, useTodoLists } from './todo-data';
+import { moveTodoList, takeTodo, useTodoFacts } from './todo-take';
 import styles from './App.module.css';
 
 /** A new list without a project, opened with its name being typed (the sidebar's «+», the empty screen's `New list`). */
@@ -32,19 +35,6 @@ export async function newTodoList(locale: Locale, open: (id: string) => void) {
 	} catch {
 		toastError(t(locale, 'Could not create the list.'));
 	}
-}
-/** `Move to project` of a list: the projects as a native menu, from the row or the screen's chip. */
-export async function moveTodoList(locale: Locale, id: string, at?: HTMLElement) {
-	const box = at?.getBoundingClientRect();
-	const choice = await window.brigadir.todoProjectMenu(
-		id,
-		box ? box.left : null,
-		box ? box.bottom + 4 : null
-	);
-	if (choice)
-		await window.brigadir
-			.setTodoListProject(id, choice === 'none' ? null : choice)
-			.catch(() => toastError(t(locale, 'Could not save the to-do.')));
 }
 /** spec/todo-and-slack-inbox#todo-entry: `Delete the list?` — from the row's menu or the screen's `…`. */
 export function TodoDeleteDialog({
@@ -111,11 +101,13 @@ function TodayRow({
 export function SidebarTodo({
 	locale,
 	projects,
+	tasks,
 	selected,
 	onOpen,
 }: {
 	locale: Locale;
 	projects: Project[];
+	tasks: readonly AgentTask[];
 	selected: string | null;
 	onOpen(id: string | null): void;
 }) {
@@ -145,9 +137,14 @@ export function SidebarTodo({
 			}))
 			.filter((group) => group.rows.length);
 	}, [lists, needle, projects]);
+	const facts = useTodoFacts(tasks);
 	const menu = async (list: TodoList, target: HTMLElement) => {
-		const action = await window.brigadir.todoListMenu(list.id);
-		if (action === 'rename') setRenaming(list);
+		const action = await window.brigadir.todoListMenu(
+			list.id,
+			takeableTodos(list, facts).length > 0
+		);
+		if (action === 'take') void takeTodo(locale, list, undefined, target);
+		else if (action === 'rename') setRenaming(list);
 		else if (action === 'delete') setDeleting(list);
 		else if (action === 'project') await moveTodoList(locale, list.id, target);
 	};

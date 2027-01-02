@@ -24,3 +24,20 @@ export function ProgressBar({
 		</span>
 	);
 }
+
+export type ProgressTone = 'amber' | 'accent' | 'green';
+/** The same line in parts, one after another in their own colours; `tone` null leaves the track (spec/todo-and-slack-inbox#todo-progress). */
+export function ProgressParts({
+	parts,
+}: {
+	parts: readonly { value: number; tone: ProgressTone | null }[];
+}) {
+	return (
+		<span className={`${s.bar} ${s.parts}`} aria-hidden="true">
+			{parts.map(
+				({ value, tone }, index) =>
+					value > 0 && <i key={index} data-tone={tone ?? undefined} style={{ flexGrow: value }} />
+			)}
+		</span>
+	);
+}

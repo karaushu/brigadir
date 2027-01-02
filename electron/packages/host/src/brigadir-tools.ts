@@ -195,7 +195,7 @@ export const brigadirChatTools: readonly Tool[] = [
 	),
 	tool(
 		'propose_tasks',
-		'Propose several tasks at once: one card with a check mark per task and one button; waits for the person. project: its name, only in the chat of all projects. title: what the split is for, in the language of the person. after: the title of an earlier task of this list, or the id of an open task; the task then starts by itself once that one is completed. start: backlog when it should wait for the person. note: one short line for the person, such as when it starts or why. optional: true leaves it unchecked. Returns what was created, or declined.',
+		'Propose several tasks at once: one card with a check mark per task and one button; waits for the person. project: its name, only in the chat of all projects. title: what the split is for, in the language of the person. after: the title of an earlier task of this list, or the id of an open task; the task then starts by itself once that one is completed. start: backlog when it should wait for the person. note: one short line for the person, such as when it starts or why. optional: true leaves it unchecked. list: the id of a to-do list from todo_lists when this is a split of that list; then todos of each task are the ids of the to-dos it covers, each in one task at most. The card shows the to-dos of no task as left for the person, who can move them. Returns what was created, or declined.',
 		{
 			project: z.string().trim().min(1).max(200).optional(),
 			title: z.string().trim().min(1).max(120),
@@ -208,10 +208,12 @@ export const brigadirChatTools: readonly Tool[] = [
 						start: z.enum(['now', 'backlog']).optional(),
 						note: z.string().trim().max(300).optional(),
 						optional: z.boolean().optional(),
+						todos: z.array(z.string().trim().min(1).max(200)).min(1).max(50).optional(),
 					})
 				)
 				.min(1)
 				.max(12),
+			list: z.string().trim().min(1).max(200).optional(),
 		},
 		'Use it for work of more than one part. Every prompt must be complete on its own.'
 	),
@@ -332,7 +334,7 @@ export const brigadirChatTools: readonly Tool[] = [
 	),
 	tool(
 		'todo_lists',
-		"The person's to-do lists: each list's name, project, how many items are done and its open items. project: only that project's lists (a name, or \"none\" for lists without one).",
+		"The person's to-do lists: each list's id and name, project, how many items are done and its open items with their ids. project: only that project's lists (a name, or \"none\" for lists without one).",
 		{ project: z.string().trim().min(1).max(200).optional() },
 		'Call it before todo_add when you are not sure which list fits.'
 	),

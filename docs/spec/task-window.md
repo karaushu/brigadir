@@ -128,6 +128,7 @@ Blocks, in this order, each but the way, `Plan` and `Details` left out when it h
 - `Waits for you`: the agent's question, plan or permission. It is answered in the chat, and the row says so.
 - [The task's way](#task-way), without a title. While a turn runs, its current part also says what the agent does now, in the words of the [activity line](sidebar.md#activity-line).
 - `Plan`: [the task's plan](#status-plan) with the steps done.
+- `To-dos`: for a task made of several [to-dos](todo-and-slack-inbox.md#todo-take), each with its mark, and how many are ready (`2 of 3 ready`). A to-do is ready when its agent ticked it off, or the whole task has a pull request open for review and no turn running. A click on a to-do opens it in its list.
 - `Changes`: changed files and the task's `+N −M`; a click opens the Changes tab.
 - `Branch`, until there is a pull request: the branch the task works on, then `Worktree · from {base}` or `No isolation, in the project folder`. Not in a folder without Git.
 - `Pull request`: number and base, its state (`--accent` when it waits for the person) and checks passed of all; a click opens [its page](#panel-pr).

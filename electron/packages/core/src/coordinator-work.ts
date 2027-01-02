@@ -13,6 +13,7 @@ export const isTaskAfter = (value: unknown): value is TaskAfter =>
 	typeof value.title === 'string' &&
 	value.title.length <= 1000;
 
+export type ProposedTodo = { id: string; title: string };
 /** spec/coordinator#propose-tasks: one task of a proposed split. */
 export type ProposedTask = {
 	title: string;
@@ -22,6 +23,7 @@ export type ProposedTask = {
 	after?: number | TaskAfter;
 	/** Why it is there or when it starts, in the agent's words. */ note?: string;
 	/** Chosen when the card appears. */ chosen: boolean;
+	/** spec/coordinator#propose-list: the to-dos of the card's list this task covers. */ todos?: ProposedTodo[];
 	/** The created task, or `failed`. */ task?: TaskKey;
 	failed?: true;
 };
@@ -31,6 +33,9 @@ export type TasksCard = {
 	project: string;
 	title: string;
 	items: ProposedTask[];
+	/** spec/coordinator#propose-list: the to-do list it splits, and its open to-dos in no task. */
+	list?: { id: string; name: string };
+	rest?: ProposedTodo[];
 	state: 'proposed' | 'created' | 'declined';
 };
 /** spec/coordinator#task-order: an order the coordinator set, with `Undo`. */
@@ -47,10 +52,15 @@ export type OrderCard = {
 };
 const text = (value: unknown, limit: number): value is string =>
 	typeof value === 'string' && value.length <= limit;
+const isTodos = (value: unknown): value is ProposedTodo[] =>
+	Array.isArray(value) &&
+	value.every((item) => isRecord(item) && text(item.id, 200) && text(item.title, 500));
 export const isTasksCard = (c: Record<string, unknown>): boolean =>
 	text(c.project, 1000) &&
 	text(c.title, 500) &&
 	['proposed', 'created', 'declined'].includes(String(c.state)) &&
+	(c.list === undefined || (isRecord(c.list) && text(c.list.id, 200) && text(c.list.name, 500))) &&
+	(c.rest === undefined || isTodos(c.rest)) &&
 	Array.isArray(c.items) &&
 	c.items.length > 0 &&
 	c.items.every(
@@ -62,6 +72,7 @@ export const isTasksCard = (c: Record<string, unknown>): boolean =>
 			typeof item.chosen === 'boolean' &&
 			(item.note === undefined || text(item.note, 1000)) &&
 			(item.task === undefined || isTaskKey(item.task)) &&
+			(item.todos === undefined || isTodos(item.todos)) &&
 			(item.after === undefined ||
 				isTaskAfter(item.after) ||
 				(Number.isSafeInteger(item.after) &&
@@ -80,8 +91,94 @@ export const isOrderCard = (c: Record<string, unknown>): boolean =>
 /** The chosen rows of a card as its answer carries them; anything else — the rows chosen from the start. */
 export function chosenTasks(card: Pick<TasksCard, 'items'>, value: string | undefined): number[] {
 	if (value === undefined) return card.items.flatMap((item, index) => (item.chosen ? [index] : []));
-	const picked = new Set(value.split(',').filter(Boolean).map(Number));
+	const picked = new Set(value.split(';')[0]!.split(',').filter(Boolean).map(Number));
 	return card.items.flatMap((_, index) => (picked.has(index) ? [index] : []));
+}
+/** spec/coordinator#propose-list: where the person puts a to-do — a task of the card by its index, one of its own, or none. */
+export type TodoMove = { todo: string; to: number | 'new' | 'me' };
+/**
+ * The card after the person's moves. Tasks keep their places, so `after` and the chosen rows still fit; a to-do's own task is added at
+ * the end, and a move that no longer makes sense is left out.
+ */
+export function movedTodos<T extends Pick<TasksCard, 'items' | 'rest'>>(
+	card: T,
+	moves: readonly TodoMove[]
+): T {
+	let items = card.items,
+		rest = card.rest ?? [];
+	for (const { todo, to } of moves) {
+		const found = [...items.flatMap((item) => item.todos ?? []), ...rest].find(
+			(one) => one.id === todo
+		);
+		if (!found || (typeof to === 'number' && !items[to])) continue;
+		const without = (todos: readonly ProposedTodo[]) => todos.filter((one) => one.id !== todo);
+		items = items.map((item) => (item.todos ? { ...item, todos: without(item.todos) } : item));
+		rest = without(rest);
+		if (to === 'me') rest = [...rest, found];
+		else if (to === 'new')
+			items = [
+				...items,
+				{ title: found.title, prompt: found.title, start: 'now', chosen: true, todos: [found] },
+			];
+		else
+			items = items.map((item, index) =>
+				index === to ? { ...item, todos: [...(item.todos ?? []), found] } : item
+			);
+	}
+	return { ...card, items, rest };
+}
+/** A task the person took every to-do out of: it is not created. */
+export const emptiedTask = (item: Pick<ProposedTask, 'todos'>) => item.todos?.length === 0;
+/** The answer of the card: the chosen rows, then the moves — `0,2;item-a>1;item-b>new`. */
+export const tasksAnswer = (chosen: Iterable<number>, moves: readonly TodoMove[] = []): string =>
+	[
+		[...chosen].sort((a, b) => a - b).join(','),
+		...moves.map(({ todo, to }) => `${todo}>${to}`),
+	].join(';');
+/** What the person's answer makes of the card: the card with the moves and the rows to create. */
+export function answeredTasks<T extends Pick<TasksCard, 'items' | 'rest'>>(
+	card: T,
+	value: string | undefined
+): { card: T; chosen: number[] } {
+	const moves = (value?.split(';').slice(1) ?? []).flatMap((part): TodoMove[] => {
+		const [todo = '', to = ''] = part.split('>');
+		return to === 'new' || to === 'me'
+			? [{ todo, to }]
+			: /^\d{1,3}$/.test(to)
+				? [{ todo, to: Number(to) }]
+				: [];
+	});
+	const moved = moves.length ? movedTodos(card, moves) : card;
+	return {
+		card: moved,
+		chosen: chosenTasks(moved, value).filter((index) => !emptiedTask(moved.items[index]!)),
+	};
+}
+/** spec/coordinator#propose-list: the end of a created task's prompt (English, rule 12). */
+export function taskTodosText(
+	list: string,
+	todos: readonly { id: string; title: string; description: string }[]
+): string {
+	const many = todos.length > 1;
+	return [
+		`This task is for ${many ? 'these to-dos' : 'this to-do'} of the person's list «${list}», and no other:`,
+		...todos.map(({ id, title, description }) =>
+			[
+				`- [${id}] ${title}`,
+				...(description.trim()
+					? description
+							.trim()
+							.slice(0, 2000)
+							.split('\n')
+							.map((line) => `  ${line}`)
+					: []),
+			].join('\n')
+		),
+		'If the text above mentions other to-dos of that list, they are done elsewhere.',
+		...(many
+			? ['When one of them is done, call todo_ready with its id, so the person sees the progress.']
+			: []),
+	].join('\n');
 }
 /** What a chosen task waits for: a task of the card that is not created passes its own wait on. */
 export function proposedAfter(

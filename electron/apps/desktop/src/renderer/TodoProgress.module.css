@@ -1,0 +1,156 @@
+/* spec/todo-and-slack-inbox#todo-progress: a list's progress as a card — the count, a bar of parts, what stands where. */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	box-sizing: border-box;
+	width: 100%;
+	height: auto;
+	padding: 12px 14px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+}
+button.card {
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+button.card:hover {
+	background: color-mix(in srgb, var(--fg) 3%, var(--card));
+}
+button.card:active {
+	background: color-mix(in srgb, var(--fg) 7%, var(--card));
+}
+button.card:focus-visible {
+	outline: none;
+	box-shadow: var(--ring-soft), var(--card-shadow);
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	font-size: var(--text-13);
+	line-height: 18px;
+}
+.head > svg {
+	flex: none;
+	color: var(--accent);
+}
+.head > b {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.head > small {
+	flex: none;
+	font-size: var(--text-12-5);
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.counts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px 14px;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.counts > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.counts > span::before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--fg3);
+}
+.counts > [data-stand='done']::before {
+	background: var(--green);
+}
+.counts > [data-stand='you'] {
+	color: var(--amber-text);
+}
+.counts > [data-stand='you']::before {
+	background: var(--amber);
+}
+.counts > [data-stand='working']::before {
+	background: var(--accent);
+}
+.card[data-size='l'] {
+	padding: 14px 16px;
+}
+.card[data-size='l'] .head {
+	font-size: 15px;
+	line-height: 20px;
+}
+.card[data-size='l'] :is(.counts, .head > small) {
+	font-size: 13px;
+	line-height: 18px;
+}
+/* The line under a to-do's title. */
+.line {
+	align-self: flex-start;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	box-sizing: border-box;
+	max-width: 100%;
+	height: auto;
+	margin-top: 2px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--fg2);
+	font: inherit;
+	font-size: var(--text-12);
+	font-weight: 400;
+	line-height: 17px;
+	text-align: left;
+}
+.line > span:last-child {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.line > :is(svg, span:first-child:not(:last-child)) {
+	flex: none;
+}
+button.line:hover {
+	color: var(--fg);
+	background: none;
+}
+button.line:active {
+	color: var(--accent);
+}
+.line[data-todo-work='you'],
+button.line[data-todo-work='you']:hover {
+	color: var(--amber-text);
+}
+.line[data-closed],
+button.line[data-closed]:hover {
+	color: var(--red);
+}
+.line[data-ready] > svg {
+	color: var(--green);
+}
+.line[data-size='l'] {
+	font-size: 13px;
+	line-height: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+	button.card {
+		transition: none;
+	}
+}

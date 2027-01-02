@@ -67,7 +67,7 @@ A case a bot [hands over](bots.md#to-coordinator) is a card in the coordinator's
 <a id="coordinator-now"></a>
 ## Now
 
-What the project is doing, from the task model and the pull request list the window already has; it reads nothing itself. The project's [goals](#goals) stand first, then the sections, in this order; an empty one is not shown:
+What the project is doing, from the task model and the pull request list the window already has; it reads nothing itself. The project's [goals](#goals) stand first, then the [to-do lists](#now-lists) in work, then the sections, in this order; an empty one is not shown:
 
 | Section | Tasks | A row |
 | --- | --- | --- |
@@ -78,6 +78,7 @@ What the project is doing, from the task model and the pull request list the win
 | `Completed today` | completed since midnight | title and the pull request's number |
 | `Decided without you` | today's [decisions](#decided-itself) | what was decided, the task, the time, and `Undo` for an order |
 
+- <a id="now-lists"></a>A card per to-do list of the project with a to-do whose task is open: the list's name, `3 of 8`, the bar and the counts of [its progress](todo-and-slack-inbox.md#todo-progress) without the done ones. A click opens the list.
 - <a id="now-permission"></a>A task that waits for a permission is answered on its row: the line says what the agent asks for, and `Allow` and `Deny` stand under it. They are the one-time answers of the task's own permission card, sent to its agent. A standing permission is given only in the task. With several requests the row shows the one asked first. A plan for approval and a request without a one-time answer keep the buttons below. The row leaves with the request; a failed answer says `Could not send the answer to the agent.`, and the buttons work again.
 - The button of any other waiting row is `Answer` or `View plan` while the task's decision card waits in the chat, and brings the card into view; `Merge` for a pull request that is ready, and `Open PR` for one with conflicts, failed checks or requested changes, both on the pull request's page, where the [merge card](pull-requests-and-ci.md#merge-card) asks; `Open task` for the rest.
 - A click on a row opens the task, the to-do on its list, or the sheet of a backlog task that has not started; the context menu is the task's.
@@ -88,12 +89,23 @@ What the project is doing, from the task model and the pull request list the win
 <a id="propose-tasks"></a>
 ## Several tasks on one card
 
-`propose_tasks {project?, title, tasks}` shows a split of the work on one card (`tasks`), up to 12 tasks, and waits for the person as `create_task` does. `project` is needed in the chat of all projects only.
+`propose_tasks {project?, title, tasks, list?}` shows a split of the work on one card (`tasks`), up to 12 tasks, and waits for the person as `create_task` does. `project` is needed in the chat of all projects only.
 
 - The card asks `Which tasks to create?`, with what the split is for and the project. A row has a check mark, the title and when it starts (`Starts now`, `After «{title}»`, `Waits in the backlog`) with the agent's note. The whole row switches the check mark; the prompt is its tooltip. A task the agent marked optional is unchecked at first.
 - `Create N tasks` creates the checked ones, one after another, each as a [task from a chat](settings-modules-and-onboarding.md#brigadir-chat-tools): its own worktree, the agent of the Slack and chat tasks. `Decline` creates none. In the notification center the proposal is started with the first choice.
 - `after` names an earlier task of the list or an open task of the project. When the earlier task is unchecked, what that one waited for takes its place; when it could not be created, the task stays in the backlog.
 - Then the card is titled with the split, and a row opens its task or says `Not created` or `Could not create`. The agent hears which are which.
+
+<a id="propose-list"></a>
+### A to-do list on the card
+
+When the split is of a [to-do list](todo-and-slack-inbox.md#todo-take), `list` is its id and each task names its `todos`. A to-do is in one task at most; one that is done, not on the list or already in an open task is refused.
+
+- The card names the list and how many of its open to-dos are in the tasks (`Release 2.0 · 6 of 8 to-dos`). A task made of several to-dos lists them under its title; `Left for you` names the open to-dos in no task, whatever the agent said about them.
+- **`…` on a to-do** changes the split before it is created: `As a separate task` (its own agent and its own PR), `Move to a task` with the other tasks, `Leave it to me`. The menu is headed by the to-do and says where it is now. A to-do left for the person can be given to a task the same way. A task with no to-dos left is unchecked. Nothing is sent to the agent until `Create N tasks`.
+- An unchecked task leaves its to-dos without a task.
+- The created task's prompt ends with its to-dos, their descriptions and ids, as the card had them at that moment; this wins over what the agent's own text says about the list.
+- The agent's rules: read the list with `todo_lists`; small to-dos about the same thing go in one task, independent ones apart; when two change the same files, the second starts after the first; what only the person can do is left out.
 
 <a id="task-order"></a>
 ## Order of tasks
@@ -167,7 +179,7 @@ The same coordinators on the [phone](remote-access-and-mobile.md#phone): one cha
 - **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Allow` and `Deny` answer a permission on the row, except while the machine is away. `Answer` and `View plan` fold it and bring the card into view, `Merge` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`. A reached goal has `Close`; removing one is for the window.
 - **Home** has two segments, `Coordinator | Tasks`. The coordinator is the [overview of all projects](#all-projects): the headline, [what changed](#while-away), the due to-dos, a card per project with the number that waits, and the decisions made without the person. A tap on a card opens the project's coordinator. A message from the field at the foot, or `Whole conversation`, opens the chat as a screen of its own, `#/coordinator`.
 - Home and each project open on the segment chosen last on this phone, `Tasks` at first.
-- **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen and created, and an order and a goal have `Undo`. A tap on an answered decision opens its task.
+- **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen, [changed](#propose-list) and created, and an order and a goal have `Undo`. A tap on an answered decision opens its task.
 - A coordinator's chat opened from the bots' requests or a notification leads to these screens.
 - The overview's words are written in the machine's language. A look on the phone counts as a look for [While you were away](#while-away); the app coming back to the screen is one.
 

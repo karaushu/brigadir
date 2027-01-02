@@ -283,7 +283,8 @@ export type DesktopBridge = {
 	/** spec/todo-and-slack-inbox#todo-reminder: a reminder's banner or center row opens Todo with its item selected. */
 	onTodoOpen(listener: (target: { list: string; item: string }) => void): () => void;
 	/** A list row's menu: what the person chose. */
-	todoListMenu(id: string): Promise<'rename' | 'project' | 'delete' | null>;
+	/** `take`: the list has to-dos to give to agents. */
+	todoListMenu(id: string, take: boolean): Promise<'take' | 'rename' | 'project' | 'delete' | null>;
 	/** An item's menu, at the point or at the pointer; `reminder` — the item has none, has one waiting, or is due. */
 	todoItemMenu(
 		x: number | null,

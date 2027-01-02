@@ -164,6 +164,8 @@ const whenToUse: Record<string, string> = {
 	todo_remind:
 		'Use it when the person asks to be reminded of a to-do that is already on a list, or to move or drop its reminder.',
 	todo_lists: 'Call it before todo_add when you are not sure which list fits.',
+	todo_ready:
+		'Use it in a task made of several to-dos, as soon as one of them is done and checked. Not for the last one alone, and not for other to-dos.',
 	slack_post: slackPostWhen(null),
 	browser_open: 'Use it to look at a page yourself instead of asking the person to.',
 	browser_state: 'Call it to see which page is open and whether it finished loading.',
@@ -569,9 +571,17 @@ const humanTools: Tool[] = [
 	{
 		name: 'todo_lists',
 		description:
-			"The person's to-do lists in Brigadir: each list's name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one).",
+			"The person's to-do lists in Brigadir: each list's id and name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one).",
 		shape: { project: z.string().trim().min(1).max(200).optional() },
 		run: async (args, call, signal) => text(await call('todo_lists', args, signal)),
+	},
+	// spec/todo-and-slack-inbox#todo-take
+	{
+		name: 'todo_ready',
+		description:
+			"Tick off one of the to-dos this task was made from while the others are still in progress. item: the to-do's id from the task's prompt (item-…) or its title. The person sees it as ready; it is checked when the whole task is completed.",
+		shape: { item: z.string().trim().min(1).max(500) },
+		run: async (args, call, signal) => text(await call('todo_ready', args, signal)),
 	},
 	...(['open', 'state', 'read', 'console', 'network', 'screenshot'] as const).map((kind): Tool => ({
 		name: `browser_${kind}`,

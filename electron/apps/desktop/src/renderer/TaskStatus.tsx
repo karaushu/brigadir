@@ -10,6 +10,8 @@ import {
 	taskPlan,
 	taskPRStageText,
 	taskTimeline,
+	todoReady,
+	todosOfTask,
 	type AgentTask,
 	autonomyInProject,
 	type AutonomyLevel,
@@ -35,7 +37,8 @@ import { cardTree, taskActivityText } from './task-line';
 import { taskPRWaits, useTaskPR, useTaskPRs } from './task-pr';
 import { LinkedPRRows, useLinkedPRs } from './LinkedPRs';
 import { openTaskPR, useTaskState } from './task-state';
-import { Chevron, IconButton } from './ui/Controls';
+import { useTodoListsWhile } from './todo-data';
+import { Chevron, IconButton, StatusIcon } from './ui/Controls';
 import { BotIcon } from './ui/ProjectIcon';
 import { ChangeCounts } from './ui/ChangeCounts';
 import { Glyph, type GlyphName } from './ui/Glyph';
@@ -177,6 +180,48 @@ function Plan({ task, records, locale, revision }: Props) {
 					)
 				}
 			/>
+		</SummaryBlock>
+	);
+}
+
+/** spec/task-window#panel-status: the to-dos a task was made from, when there are several; a row opens its to-do. */
+function Todos({ task, locale }: Pick<Props, 'task' | 'locale'>) {
+	const on = useWorkspace((state) => state.appearance.modules.todo),
+		lists = useTodoListsWhile(on),
+		pr = useTaskPR(task),
+		found = useMemo(() => todosOfTask(lists ?? [], task), [lists, task.projectId, task.id]);
+	if (found.length < 2) return null;
+	const ready = found.filter(({ item }) => todoReady(item, task, pr)).length,
+		number = new Intl.NumberFormat(locale);
+	return (
+		<SummaryBlock
+			title={t(locale, 'To-dos of the task')}
+			note={t(locale, '{n} of {total} ready')
+				.replace('{n}', number.format(ready))
+				.replace('{total}', number.format(found.length))}
+			data-status="todos">
+			{found.map(({ list, item }) => {
+				const done = todoReady(item, task, pr),
+					label = `${t(locale, 'Open list')} · ${item.title}`;
+				return (
+					<ListRow
+						key={item.id}
+						compact
+						lead={
+							<Lead>
+								<StatusIcon
+									status={done ? 'completed' : 'backlog'}
+									label={done ? t(locale, 'Ready (to-do)') : ''}
+									size={15}
+								/>
+							</Lead>
+						}
+						title={item.title}
+						open={{ label, run: () => useWorkspace.getState().openTodo(list.id, item.id) }}
+						line={{ 'data-status-todo': item.id }}
+					/>
+				);
+			})}
 		</SummaryBlock>
 	);
 }
@@ -469,6 +514,7 @@ function Page(props: Props & Pull) {
 			)}
 			<Way {...props} />
 			<Plan {...props} />
+			<Todos task={task} locale={locale} />
 			{task.changeSummary && changed && (
 				<SummaryBlock title={t(locale, 'Changes')} data-status="changes">
 					<ListRow

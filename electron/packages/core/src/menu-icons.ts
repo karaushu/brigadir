@@ -324,6 +324,7 @@ export const botMenuIcons = {
 } as const satisfies Record<string, MenuIcon>;
 /** spec/todo-and-slack-inbox#todo-entry: a list's row menu in the Todo section; spec/todo-and-slack-inbox#todo-item: an item's menu. */
 export const todoListMenuIcons = {
+	take: 'helmet',
 	rename: 'edit',
 	project: 'folder',
 	delete: 'trash',

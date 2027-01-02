@@ -640,7 +640,7 @@ it('adds a to-do with a card and lists the lists; nothing while Todo is off (spe
 		project: 'b2c',
 	});
 	expect(await test.tool('todo_lists', { project: 'b2c' })).toMatch(
-		/^Release \(b2c\) — 0 of 1 done\n {2}- \[item-[a-z0-9]+\] Зібрати TestFlight$/
+		/^\[todo-[a-z0-9]+\] Release \(b2c\) — 0 of 1 done\n {2}- \[item-[a-z0-9]+\] Зібрати TestFlight$/
 	);
 	expect(await test.tool('todo_lists', { project: 'none' })).toBe('No to-do lists.');
 	await expect(test.tool('todo_add', { title: 'x', project: 'nope' })).rejects.toThrow(
@@ -2297,4 +2297,82 @@ describe('a question with a deadline', () => {
 		await next.recoverQuestions();
 		expect(next.requests()).toEqual([]);
 	});
+});
+
+it('splits a to-do list: the person moves a to-do, and each goes with its task (spec/coordinator#propose-list)', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'brigadir-todo-take-'));
+	roots.push(root);
+	const store = new TodoStore(root),
+		list = await store.createList('p1', 'Release');
+	const ids: Record<string, string> = {};
+	for (const title of ['Call Olena', 'Cart', 'Letter', 'Typo', 'Busy'])
+		ids[title] = await store.createItem(list.id, title, title === 'Letter' ? 'to clients' : '');
+	const created: { title: string; prompt: string }[] = [];
+	const { chats } = await setup({
+		createTask: async ({ projectId, title, prompt }) => {
+			created.push({ title, prompt });
+			return { projectId, id: `n${created.length}` };
+		},
+		todo: {
+			enabled: () => true,
+			addItem: (input) => store.addItem(input),
+			lists: () => store.lists(),
+			setRemind: async () => {},
+			covered: async () => new Set([ids.Busy!]),
+			take: (id, at, links) => store.take(id, at, links),
+		},
+	});
+	const { id } = await chats.coordinator('p1');
+	const propose = (params: object) =>
+		(
+			chats as unknown as {
+				tool(chat: string, method: string, params: unknown, signal: AbortSignal): Promise<unknown>;
+			}
+		).tool(
+			id,
+			'propose_tasks',
+			{ title: 'Release', list: list.id, ...params },
+			new AbortController().signal
+		);
+	const one = (...todos: string[]) => ({ tasks: [{ title: 'T', prompt: 'p', todos }] });
+	await expect(propose(one('item-none'))).rejects.toThrow('not on the list');
+	await expect(propose(one(ids.Busy!))).rejects.toThrow('open task');
+	await expect(propose(one(ids.Cart!, ids.Cart!))).rejects.toThrow('two tasks');
+	await expect(propose({ ...one(ids.Cart!), list: 'todo-none' })).rejects.toThrow('todo_lists');
+	await expect(propose({ tasks: [{ title: 'T', prompt: 'p' }] })).rejects.toThrow(
+		'Name the to-dos'
+	);
+	const call = propose({
+		tasks: [
+			{ title: 'Small fixes', prompt: 'Fix them', todos: [ids.Cart, ids.Typo] },
+			{ title: 'Write the letter', prompt: 'Write it', todos: [ids.Letter] },
+		],
+	});
+	const card = async () => brigadirCards((await chats.read(id)).rows).at(-1)!;
+	await vi.waitFor(async () =>
+		expect(await card()).toMatchObject({
+			state: 'proposed',
+			list: { id: list.id, name: 'Release' },
+			rest: [{ title: 'Call Olena' }],
+		})
+	);
+	expect(chats.answer(id, (await card()).id, 'start', `0,1,2;${ids.Typo}>new`)).toBe(true);
+	expect(await call).toEqual({
+		created: [
+			{ id: 'n1', title: 'Small fixes', todos: ['Cart'] },
+			{ id: 'n2', title: 'Write the letter', todos: ['Letter'] },
+			{ id: 'n3', title: 'Typo', todos: ['Typo'] },
+		],
+		failed: [],
+		notChosen: [],
+		leftForThePerson: ['Call Olena'],
+	});
+	expect(created[0]!.prompt).toContain(`- [${ids.Cart}] Cart`);
+	expect(created[0]!.prompt).not.toContain(ids.Typo);
+	expect(created[1]!.prompt).toContain('to clients');
+	const saved = await store.read(list.id);
+	expect(saved.takenAt).toBeTruthy();
+	expect(
+		Object.fromEntries(saved.items.map((item) => [item.title, item.task?.id ?? null]))
+	).toEqual({ 'Call Olena': null, Cart: 'n1', Letter: 'n2', Typo: 'n3', Busy: null });
 });

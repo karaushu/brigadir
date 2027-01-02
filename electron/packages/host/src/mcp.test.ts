@@ -509,6 +509,7 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'todo_suggest',
 			'todo_remind',
 			'todo_lists',
+			'todo_ready',
 			'commands_list',
 			'commands_run',
 			'commands_output',
@@ -557,6 +558,7 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'todo_suggest',
 			'todo_remind',
 			'todo_lists',
+			'todo_ready',
 			'commands_list',
 			'commands_run',
 			'commands_output',
@@ -617,6 +619,7 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'todo_suggest',
 			'todo_remind',
 			'todo_lists',
+			'todo_ready',
 			'console_list',
 			'console_read',
 			'editor_state',
@@ -766,7 +769,7 @@ it("gives crew workers the browser, the simulator, the project commands and the 
 });
 
 it('serves the to-do tools to the root agent of a task while Todo is on, never to crew workers (spec/todo-and-slack-inbox#todo-agent-tools, spec/agents-and-providers#tools-awareness)', async () => {
-	const todo = ['todo_add', 'todo_suggest', 'todo_remind', 'todo_lists'];
+	const todo = ['todo_add', 'todo_suggest', 'todo_remind', 'todo_lists', 'todo_ready'];
 	const names = (role: CrewProcessRole | null, modules: AppModules = defaultModules) =>
 		(mcpTools(role, modules).list.tools as { name: string }[]).map((tool) => tool.name);
 	for (const role of [null, 'foreman', 'auto'] as const) {

@@ -4,6 +4,7 @@ import {
 	todoAddTool,
 	todoListsTool,
 	todoProjectOf,
+	todoReadyTool,
 	todoRemindOf,
 	todoRemindTool,
 	todoSuggestTool,
@@ -237,19 +238,19 @@ describe('todoListsTool (spec/todo-and-slack-inbox#todo-chat-tools)', () => {
 		const { store } = fakeStore(all());
 		expect(await todoListsTool(store, projects, null)).toBe(
 			[
-				'Release (Brigadir) — 0 of 1 done',
+				'[l1] Release (Brigadir) — 0 of 1 done',
 				'  - [item-1] Look at the PR',
-				'Shop (B2C) — 1 of 1 done',
-				'Inbox (No project) — 0 of 1 done',
+				'[l2] Shop (B2C) — 1 of 1 done',
+				'[l3] Inbox (No project) — 0 of 1 done',
 				'  - [item-3] Call Anna',
 			].join('\n')
 		);
 		expect(await todoListsTool(store, projects, 'brigadir')).toBe(
-			'Release (Brigadir) — 0 of 1 done\n  - [item-1] Look at the PR'
+			'[l1] Release (Brigadir) — 0 of 1 done\n  - [item-1] Look at the PR'
 		);
-		expect(await todoListsTool(store, projects, 'p2')).toBe('Shop (B2C) — 1 of 1 done');
+		expect(await todoListsTool(store, projects, 'p2')).toBe('[l2] Shop (B2C) — 1 of 1 done');
 		expect(await todoListsTool(store, projects, 'none')).toBe(
-			'Inbox (No project) — 0 of 1 done\n  - [item-3] Call Anna'
+			'[l3] Inbox (No project) — 0 of 1 done\n  - [item-3] Call Anna'
 		);
 		await expect(todoListsTool(store, projects, 'nope')).rejects.toThrow('No project nope.');
 		expect(await todoListsTool(fakeStore().store, projects, null)).toBe('No to-do lists.');
@@ -282,4 +283,23 @@ describe('a reminder on an event and an offer (spec/todo-and-slack-inbox#todo-ev
 		expect(() => todoSuggestTool({ title: '' }, 'k', null)).toThrow('title');
 		expect(() => todoSuggestTool({ title: 'x', remind: { at: later(-2) } }, 'k', null)).toThrow();
 	});
+});
+
+it('todo_ready ticks off a to-do of this task only (spec/todo-and-slack-inbox#todo-take)', async () => {
+	const of = (id: string) => ({ task: { projectId: 'p1', id, title: '' } }),
+		ready: string[] = [],
+		{ store } = fakeStore([
+			list('todo-aaaa', 'Release', 'p1', [
+				item('item-aaaa', 'Cart', of('t1')),
+				item('item-bbbb', 'Typo', of('t1')),
+				item('item-cccc', 'Letter', of('t2')),
+			]),
+		]),
+		own = { ...store, setReady: async (_: string, id: string) => void ready.push(id) },
+		task = { projectId: 'p1', id: 't1' };
+	expect(await todoReadyTool(own, task, 'item-aaaa')).toContain('1 more to go');
+	expect(await todoReadyTool(own, task, 'typo')).toContain('Typo');
+	await expect(todoReadyTool(own, task, 'item-cccc')).rejects.toThrow('not a to-do of this task');
+	await expect(todoReadyTool(own, { ...task, id: 't9' }, 'Cart')).rejects.toThrow('no to-dos');
+	expect(ready).toEqual(['item-aaaa', 'item-bbbb']);
 });

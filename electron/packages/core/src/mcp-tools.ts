@@ -128,6 +128,7 @@ const verbs = {
 	todo_suggest: ['Suggesting a to-do', 'Suggested a to-do', 'Could not suggest the to-do'],
 	todo_lists: ['Reading to-do lists', 'Read to-do lists', 'Could not read the to-do lists'],
 	todo_remind: ['Setting a reminder', 'Set a reminder', 'Could not set the reminder'],
+	todo_ready: ['Marking a to-do ready', 'Marked a to-do ready', 'Could not mark the to-do ready'],
 	memory_save: ['Remembering', 'Remembered', 'Could not remember'],
 	memory_update: ['Updating a memory', 'Updated a memory', 'Could not update the memory'],
 	memory_forget: ['Forgetting', 'Forgot', 'Could not forget'],
@@ -324,6 +325,7 @@ export const todoTools: readonly string[] = [
 	'todo_suggest',
 	'todo_remind',
 	'todo_lists',
+	'todo_ready',
 ];
 export const isTodoTool = (tool: string) => todoTools.includes(tool);
 export function mcpModule(tool: string): McpModule {
@@ -1088,6 +1090,7 @@ export function mcpRow(
 			detail = plain(str(a.title));
 			break;
 		case 'todo_remind':
+		case 'todo_ready':
 			detail = plain(str(a.item));
 			break;
 		case 'todo_lists':

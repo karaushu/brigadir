@@ -7,10 +7,18 @@ import {
 	crewNeedsYou,
 	personTasks,
 	taskPR,
+	taskPRClosed,
 	taskPRWaits,
+	todoPR,
 	type AgentTask,
+	type Locale,
 	type TaskPR,
+	type TodoFacts,
+	type TodoItem,
+	type TodoList,
+	type TodoWork,
 } from '@brigadir/core';
+import { takeTodoText } from '../../renderer/todo-work';
 import { navigate } from '../router';
 import { useMobile } from '../store';
 import { loadQueue, useQueue } from './queue';
@@ -60,6 +68,16 @@ export function useCoordinatorTasks(projectId: string | null) {
 			(task: AgentTask) =>
 				(!!task.crew && crewNeedsYou(task, every)) || taskPRWaits(task, prs.get(keyOf(task))),
 			[every, prs]
+		),
+		/** What the to-dos' progress is read from (spec/todo-and-slack-inbox#todo-progress). */
+		todo = useMemo<TodoFacts>(
+			() => ({
+				tasks: every,
+				prOf,
+				waits,
+				closed: (task) => modules.prs && taskPRClosed(task, items),
+			}),
+			[every, prOf, waits, items, modules.prs]
 		);
 	// The bots' section is always there, so its mark says that the modules are read.
 	const ready =
@@ -69,11 +87,30 @@ export function useCoordinatorTasks(projectId: string | null) {
 			projects
 				.filter((project) => !projectId || project.id === projectId)
 				.every(({ id }) => lists[id]?.value || lists[id]?.error));
-	return { tasks, prOf, waits, ready, now };
+	return { tasks, prOf, waits, ready, now, todo };
 }
 /** The pull request's page: of the task that made it. */
 export const openTaskPR = (task: AgentTask) =>
 	navigate({ screen: 'tool', projectId: task.projectId, taskId: task.id, tool: 'pr' });
+
+/** A to-do's pull request: in its task, or in the browser once the task is gone. */
+export function openTodoPR(item: TodoItem, work: TodoWork) {
+	const number = todoPR(item, work)?.number;
+	if (work.task && Object.values(work.task.pullRequests ?? {}).some((ref) => ref.number === number))
+		openTaskPR(work.task);
+	else if (item.task?.pr) window.open(item.task.pr.url, '_blank', 'noopener,noreferrer');
+}
+/** spec/todo-and-slack-inbox#todo-take: the person's message goes to the project's coordinator, and its chat opens. */
+export async function takeTodo(
+	locale: Locale,
+	project: string,
+	list: TodoList,
+	item?: TodoItem
+): Promise<void> {
+	const { id } = await window.brigadir.openCoordinator(project);
+	await window.brigadir.sendBrigadirChat(id, takeTodoText(locale, list, item), []);
+	navigate({ screen: 'project', projectId: project, tab: 'coordinator' });
+}
 
 const chosenKey = 'brigadir.coordinators';
 const readChosen = (): string[] => {

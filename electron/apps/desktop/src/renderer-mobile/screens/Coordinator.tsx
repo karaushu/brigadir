@@ -21,7 +21,7 @@ import {
 	type TodoEntry,
 } from '@brigadir/core';
 import { AwayCard } from '../../renderer/AwayCard';
-import { MatterLine, NowList, NowSection } from '../../renderer/CoordinatorNow';
+import { MatterLine, NowList, nowLists, NowSection } from '../../renderer/CoordinatorNow';
 import { DueTodoRow, dueTodos } from '../../renderer/DueTodos';
 import { DecidedList, useCoordinatorWork } from '../../renderer/CoordinatorWork';
 import { useMatters, withMatters } from '../../renderer/matters-data';
@@ -164,7 +164,7 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 	const chat = useCoordinatorChat(project.id),
 		offline = useOffline(),
 		links = useMobile((state) => state.links),
-		{ tasks, prOf, waits, ready, now } = useCoordinatorTasks(project.id),
+		{ tasks, prOf, waits, ready, now, todo: todoFacts } = useCoordinatorTasks(project.id),
 		talk = useBrigadirChat(chat.id, links);
 	const permissionOf = usePendingPermissions(links),
 		[unanswered, setUnanswered] = useState(false);
@@ -183,6 +183,7 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 		work = useCoordinatorWork(project.id, tasks),
 		lists = useMobile((state) => state.todo),
 		todos = useMemo(() => dueTodos(lists, project.id), [lists, project.id]),
+		working = useMemo(() => nowLists(lists, project.id, todoFacts), [lists, project.id, todoFacts]),
 		matters = useMatters(useMobile((state) => state.bots?.bots ?? noBots)),
 		asking = useMemo(() => mattersAsking(matters, project.id), [matters, project.id]);
 	const counts = [
@@ -241,6 +242,8 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 							parts={parts}
 							todos={todos}
 							onOpenTodo={openTodo}
+							lists={working}
+							onOpenList={(item) => navigate({ screen: 'todo-list', listId: item.id })}
 							work={work}
 							matters={asking}
 							decided={withMatters(work, matters, project.id, now)}

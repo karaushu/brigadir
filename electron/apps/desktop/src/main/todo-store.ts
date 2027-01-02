@@ -26,6 +26,7 @@ import {
 	type TodoItem,
 	type TodoItemPatch,
 	type TodoOutcome,
+	type TodoPR,
 	type TodoTaskLink,
 	type TodoList,
 	type TodoSource,
@@ -285,11 +286,34 @@ export class TodoStore {
 	linkTask(listId: string, itemId: string, task: TodoTaskLink): Promise<TodoItem | null> {
 		return this.changeItem(listId, itemId, (item) => ({ ...item, task }));
 	}
-	/** spec/todo-and-slack-inbox#todo-task: the item's task is completed: it is checked, once, and says that an agent did it. */
-	completeByTask(listId: string, itemId: string) {
+	/** spec/todo-and-slack-inbox#todo-take: the list is given to agents; each to-do gets the task made for it. */
+	take(listId: string, at: string, links: ReadonlyMap<string, TodoTaskLink>) {
+		return this.edit(listId, (list) => ({
+			list: {
+				...list,
+				takenAt: at,
+				items: list.items.map((item) => {
+					const task = links.get(item.id);
+					return task ? { ...item, task } : item;
+				}),
+			},
+			result: undefined,
+		}));
+	}
+	/** spec/todo-and-slack-inbox#todo-take: the task's agent ticked the to-do off; the to-do is checked with the task. */
+	setReady(listId: string, itemId: string) {
+		return this.changeItem(listId, itemId, (item) =>
+			item.task && !item.task.ready ? { ...item, task: { ...item.task, ready: true } } : null
+		);
+	}
+	/**
+	 * spec/todo-and-slack-inbox#todo-task: the item's task is completed: it is checked, once, says that an agent did it and keeps the
+	 * task's pull request.
+	 */
+	completeByTask(listId: string, itemId: string, pr: TodoPR | null = null) {
 		return this.changeItem(listId, itemId, (item) => {
 			if (!item.task || item.task.settled) return null;
-			const task = { ...item.task, settled: true as const };
+			const task = { ...item.task, settled: true as const, ...(pr ? { pr } : {}) };
 			if (item.done) return { ...item, task };
 			const done = this.finished({
 				...item,

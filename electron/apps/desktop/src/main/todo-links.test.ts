@@ -34,13 +34,24 @@ it('a completed task checks its to-do once; unchecked by the person it stays ope
 	await store.linkTask(list.id, id, { projectId: 'p1', id: 't1', title: 'Fix it' });
 	await links.check();
 	expect((await item(id)).done).toBe(false);
-	state.tasks = [task({ status: 'completed' })];
+	const pr = { number: 7, url: 'https://github.com/a/b/pull/7' };
+	state.tasks = [
+		task({
+			status: 'completed',
+			mergedPR: pr.url,
+			pullRequests: { root: { ...pr, state: 'OPEN' } },
+		}),
+	];
 	state.on = false;
 	await links.check();
 	expect((await item(id)).done).toBe(false);
 	state.on = true;
 	await links.check();
-	expect(await item(id)).toMatchObject({ done: true, doneBy: 'agent', task: { settled: true } });
+	expect(await item(id)).toMatchObject({
+		done: true,
+		doneBy: 'agent',
+		task: { settled: true, pr: { ...pr, merged: true } },
+	});
 	await store.updateItem(list.id, id, { done: false });
 	await links.check();
 	expect(await item(id)).toMatchObject({ done: false });

@@ -3,6 +3,7 @@
  * person's answer acts here; a setting to confirm, a token and a setup are finished on the computer.
  */
 import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import {
 	matterAskAction,
 	matterAskTitle,
@@ -14,6 +15,7 @@ import {
 	brigadirCardValueText,
 	brigadirPlaceLabel,
 	createTasksLabel,
+	emptiedTask,
 	formatTime,
 	jointLabel,
 	promptDisplayText,
@@ -25,10 +27,12 @@ import {
 	type JointChat,
 	type Locale,
 	type MessageKey,
+	type ProposedTodo,
 	type QuestionAnswer,
 	type SessionCommand,
 	type TaskKey,
 	type TasksCard,
+	type TodoMove,
 } from '@brigadir/core';
 import {
 	decisionOutcome,
@@ -47,6 +51,10 @@ import { Question } from '../../renderer/ui/SessionInputs';
 import { reviewReason } from '../../renderer/review-reason';
 import { ReminderChip } from '../../renderer/TodoChips';
 import { TodoOfferCard } from './TodoOffer';
+import { namedTodos, splitHint, useSplit } from '../../renderer/split-tasks';
+import { StatusTile } from '../../renderer/ui/StatusTile';
+import { Icon } from '../ui/Icon';
+import { Group, SectionHead, Sheet, SheetRow } from '../ui/Sheet';
 import { navigate } from '../router';
 import { useMobile, useOffline } from '../store';
 import s from './Cards.module.css';
@@ -281,79 +289,183 @@ function Tasks({
 	answer(action: 'start' | 'decline', value?: string): void;
 }) {
 	const proposed = card.state === 'proposed',
-		[chosen, setChosen] = useState<ReadonlySet<number>>(
-			() => new Set(card.items.flatMap((item, index) => (item.chosen ? [index] : [])))
-		);
+		split = useSplit(card),
+		{ chosen, setChosen } = split,
+		shown = proposed ? split.card : card,
+		[moving, setMoving] = useState<{
+			todo: ProposedTodo;
+			at: number | null;
+			screen: Element;
+		} | null>(null);
+	const todo = (one: ProposedTodo, at: number | null) => (
+		<li key={one.id} data-split-todo={one.id}>
+			<Glyph name="todo" size={15} />
+			<span>{one.title}</span>
+			{proposed && (
+				<button
+					type="button"
+					aria-label={`${t(locale, 'Change where the to-do goes')} · ${one.title}`}
+					disabled={blocked}
+					onClick={(event) =>
+						setMoving({
+							todo: one,
+							at,
+							screen: event.currentTarget.closest('[data-screen]') ?? document.body,
+						})
+					}>
+					<Icon name="more" size={18} />
+				</button>
+			)}
+		</li>
+	);
+	const move = (to: TodoMove['to']) => {
+		split.move(moving!.todo.id, to);
+		setMoving(null);
+	};
 	return (
-		<Card
-			kind="tasks"
-			locale={locale}
-			failed={failed}
-			icon={<Mark name="tasks" {...(proposed ? { tone: 'var(--amber)' } : {})} />}
-			title={proposed ? t(locale, 'Which tasks to create?') : card.title}
-			hint={proposed ? undefined : card.project}
-			note={card.state === 'declined' ? t(locale, 'Declined') : undefined}
-			actions={
-				proposed && (
-					<>
-						<Button disabled={blocked} onClick={() => answer('decline')}>
-							{t(locale, 'Decline')}
-						</Button>
-						<Button
-							appearance="primary"
-							disabled={blocked || !chosen.size}
-							onClick={() => answer('start', [...chosen].sort((a, b) => a - b).join(','))}>
-							{createTasksLabel(locale, chosen.size)}
-						</Button>
-					</>
-				)
-			}>
-			{proposed && <p className={b.about}>{`${card.title} · ${card.project}`}</p>}
-			<ul className={b.tasks} data-size="l">
-				{card.items.map((item, index) => {
-					const words = (
-						<span>
-							<b>{item.title}</b>
-							<small data-failed={item.failed || undefined}>
-								{proposed || item.task
-									? proposedLine(card, index, locale)
-									: t(locale, item.failed ? 'Could not create' : 'Not created')}
-							</small>
-						</span>
-					);
-					return (
-						<li key={index}>
-							{proposed ? (
-								<label>
-									<Choice
-										type="checkbox"
-										label={item.title}
-										checked={chosen.has(index)}
-										onChange={(event) => {
-											const next = new Set(chosen);
-											if (event.target.checked) next.add(index);
-											else next.delete(index);
-											setChosen(next);
-										}}
-									/>
-									{words}
-								</label>
-							) : item.task ? (
-								<button type="button" onClick={() => openTask(item.task!)}>
-									<Glyph name="check-pass" size={18} />
-									{words}
-								</button>
-							) : (
-								<div>
-									<Glyph name={item.failed ? 'check-fail' : 'check-skipped'} size={18} />
-									{words}
-								</div>
-							)}
+		<>
+			<Card
+				kind="tasks"
+				locale={locale}
+				failed={failed}
+				icon={<Mark name="tasks" {...(proposed ? { tone: 'var(--amber)' } : {})} />}
+				title={proposed ? t(locale, 'Which tasks to create?') : card.title}
+				hint={proposed ? undefined : card.project}
+				note={card.state === 'declined' ? t(locale, 'Declined') : undefined}
+				actions={
+					proposed && (
+						<>
+							<Button disabled={blocked} onClick={() => answer('decline')}>
+								{t(locale, 'Decline')}
+							</Button>
+							<Button
+								appearance="primary"
+								disabled={blocked || !chosen.size}
+								onClick={() => answer('start', split.answer())}>
+								{createTasksLabel(locale, chosen.size)}
+							</Button>
+						</>
+					)
+				}>
+				{proposed && (
+					<p className={b.about}>
+						{splitHint(locale, shown, chosen) ?? `${card.title} · ${card.project}`}
+					</p>
+				)}
+				<ul className={b.tasks} data-size="l">
+					{shown.items.map((item, index) => {
+						const words = (
+							<span>
+								<b>{item.title}</b>
+								<small data-failed={item.failed || undefined}>
+									{proposed || item.task
+										? proposedLine(shown, index, locale)
+										: t(locale, item.failed ? 'Could not create' : 'Not created')}
+								</small>
+							</span>
+						);
+						return (
+							<li key={index}>
+								{proposed ? (
+									<label>
+										<Choice
+											type="checkbox"
+											label={item.title}
+											checked={chosen.has(index)}
+											disabled={emptiedTask(item)}
+											onChange={(event) => {
+												const next = new Set(chosen);
+												if (event.target.checked) next.add(index);
+												else next.delete(index);
+												setChosen(next);
+											}}
+										/>
+										{words}
+									</label>
+								) : item.task ? (
+									<button type="button" onClick={() => openTask(item.task!)}>
+										<Glyph name="check-pass" size={18} />
+										{words}
+									</button>
+								) : (
+									<div>
+										<Glyph name={item.failed ? 'check-fail' : 'check-skipped'} size={18} />
+										{words}
+									</div>
+								)}
+								{!!item.todos?.length && (proposed || namedTodos(item)) && (
+									<ul className={b.todos}>{item.todos.map((one) => todo(one, index))}</ul>
+								)}
+							</li>
+						);
+					})}
+					{!!shown.rest?.length && (
+						<li data-split-rest>
+							<h4>{t(locale, 'Left for you')}</h4>
+							<ul className={b.todos}>{shown.rest.map((one) => todo(one, null))}</ul>
 						</li>
-					);
-				})}
-			</ul>
-		</Card>
+					)}
+				</ul>
+			</Card>
+			{/* Over the whole screen, not inside the row's own scroll area. */}
+			{moving &&
+				createPortal(
+					<Sheet
+						label={t(locale, 'Change where the to-do goes')}
+						title={moving.todo.title}
+						sub={
+							moving.at === null
+								? t(locale, 'Now left for you')
+								: t(locale, 'Now in the task «{title}»').replace(
+										'{title}',
+										() => shown.items[moving.at!]!.title
+									)
+						}
+						locale={locale}
+						close={() => setMoving(null)}>
+						<Group>
+							{(moving.at === null || shown.items[moving.at]!.todos!.length > 1) && (
+								<SheetRow
+									icon={<StatusTile glyph="task-new" tone="neutral" />}
+									title={t(locale, 'As a separate task')}
+									sub={t(locale, 'Its own agent and its own PR')}
+									data={{ 'split-to': 'new' }}
+									onClick={() => move('new')}
+								/>
+							)}
+							{moving.at !== null && (
+								<SheetRow
+									icon={<StatusTile glyph="todo" tone="neutral" />}
+									title={t(locale, 'Leave it to me')}
+									sub={t(locale, 'The to-do stays in Todo without a task')}
+									data={{ 'split-to': 'me' }}
+									onClick={() => move('me')}
+								/>
+							)}
+						</Group>
+						{shown.items.length > (moving.at === null ? 0 : 1) && (
+							<>
+								<SectionHead>{t(locale, 'Move to a task')}</SectionHead>
+								<Group>
+									{shown.items.map(
+										(item, index) =>
+											index !== moving.at && (
+												<SheetRow
+													key={index}
+													icon={<StatusTile glyph="tasks" tone="neutral" />}
+													title={item.title}
+													data={{ 'split-to': String(index) }}
+													onClick={() => move(index)}
+												/>
+											)
+									)}
+								</Group>
+							</>
+						)}
+					</Sheet>,
+					moving.screen
+				)}
+		</>
 	);
 }
 

@@ -140,6 +140,35 @@
 	display: flex;
 	padding: 0 4px 8px;
 }
+/* spec/todo-and-slack-inbox#todo-progress: the list's progress over its to-dos. */
+.progress {
+	padding: 4px 16px 8px;
+}
+/* spec/todo-and-slack-inbox#todo-take: over the field, as wide as it. */
+.take {
+	display: grid;
+	padding-bottom: 8px;
+}
+/* The row's end: the pull request in a 44 pt target, or `Take on`. */
+.tail {
+	flex: none;
+	display: flex;
+	align-items: center;
+	height: 50px;
+	padding-right: 16px;
+}
+.tail > [data-todo-pr] {
+	position: relative;
+	height: 26px;
+	padding: 0 9px;
+	border-radius: 13px;
+	font-size: 13px;
+}
+.tail > [data-todo-pr]::after {
+	content: '';
+	position: absolute;
+	inset: -9px -12px;
+}
 /* A due to-do's answers, side by side. */
 .answers {
 	display: grid;

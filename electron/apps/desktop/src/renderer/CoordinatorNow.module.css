@@ -166,3 +166,9 @@
 .setGoal {
 	align-self: flex-start;
 }
+/* spec/coordinator#now-lists */
+.lists {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}

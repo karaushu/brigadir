@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "todo",
+	"en": {
+		"title": "Give a whole to-do list to agents",
+		"text": "The coordinator splits a list into tasks and shows them to you first. The list shows what is done, what waits for you, and each pull request."
+	},
+	"uk": {
+		"title": "Цілий список справ для агентів",
+		"text": "Координатор розділить список на задачі й спершу покаже їх тобі. У списку видно, що виконано, що чекає на тебе і який PR у кожної справи."
+	}
+}

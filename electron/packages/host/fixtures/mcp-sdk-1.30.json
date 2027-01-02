@@ -1120,7 +1120,7 @@
     },
     {
      "name": "todo_lists",
-     "description": "The person's to-do lists in Brigadir: each list's name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one). Call it before todo_add when you are not sure which list fits.",
+     "description": "The person's to-do lists in Brigadir: each list's id and name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one). Call it before todo_add when you are not sure which list fits.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1134,6 +1134,27 @@
      },
      "annotations": {
       "readOnlyHint": true
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_ready",
+     "description": "Tick off one of the to-dos this task was made from while the others are still in progress. item: the to-do's id from the task's prompt (item-…) or its title. The person sees it as ready; it is checked when the whole task is completed. Use it in a task made of several to-dos, as soon as one of them is done and checked. Not for the last one alone, and not for other to-dos.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "item": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+       }
+      },
+      "required": [
+       "item"
+      ]
      },
      "execution": {
       "taskSupport": "forbidden"
@@ -2816,7 +2837,7 @@
     },
     {
      "name": "todo_lists",
-     "description": "The person's to-do lists in Brigadir: each list's name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one). Call it before todo_add when you are not sure which list fits.",
+     "description": "The person's to-do lists in Brigadir: each list's id and name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one). Call it before todo_add when you are not sure which list fits.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2830,6 +2851,27 @@
      },
      "annotations": {
       "readOnlyHint": true
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_ready",
+     "description": "Tick off one of the to-dos this task was made from while the others are still in progress. item: the to-do's id from the task's prompt (item-…) or its title. The person sees it as ready; it is checked when the whole task is completed. Use it in a task made of several to-dos, as soon as one of them is done and checked. Not for the last one alone, and not for other to-dos.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "item": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+       }
+      },
+      "required": [
+       "item"
+      ]
      },
      "execution": {
       "taskSupport": "forbidden"

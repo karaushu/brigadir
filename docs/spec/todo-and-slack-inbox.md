@@ -25,10 +25,11 @@ return when it is switched on.
   when every item is done). Context menu: `Rename`, `Move to project`, `Delete` (`Delete the list?`, «The list and
   its items are deleted.»). ↑↓/↩.
 - **Its screen** (the main area): the open list under a [screen head](appearance.md#screen-head) — the list's name (click to
-  rename), under it the project (click to choose another) and `3 of 8 done`, and `…` at the end. Then a 760 px column: the
+  rename), under it the project (click to choose another) and `3 of 8 done`, and [`Take on`](#todo-take) and `…` at the end. Then a 760 px column: [the
+  list's progress](#todo-progress) once agents work on it; the
   add field `Add a to-do` as a card of its own with its key at the end (`⌘N`, `↩` while it is typed; a new item goes to
   the top of the open items; a [time in its words](#todo-when) becomes its reminder); the open items in the person's order as the rows of one card; `Done` with its count under
-  them, the whole line folding a card of the done items, folded at first, the most recently done first. With no list open the screen is [`Today`](#todo-today), or `No lists yet` · `New list` when there is none.
+  them, the whole line folding a card of the done items, folded at first (unfolded in a list that agents work on), the most recently done first. With no list open the screen is [`Today`](#todo-today), or `No lists yet` · `New list` when there is none.
 
 - On the phone the lists are read, checked and changed without the keyboard's part: [Phone Todo](remote-access-and-mobile.md#phone-todo).
 
@@ -172,11 +173,55 @@ A to-do can wait for something to happen in place of a time: `A PR is merged`, `
 
 `Make a task` links the to-do with the task it made.
 
-- **Chip** after the title: the task's state (`Working`, `Needs you`, `Done`); a click opens the task. A deleted task has no
-  chip.
-- **When the task is completed** the to-do is checked, with the chip `Done by agent`. This happens once: a to-do the person
+- **Under the title**: what happens in the task and its pull request ([progress](#todo-progress)); a click opens the task. A
+  deleted task has no line.
+- **When the task is completed** the to-do is checked, with the line `Done by agent`. It keeps the number of the task's pull request. This happens once: a to-do the person
   unchecked stays open. A repeating to-do moves to its next time instead.
 - The link is made on the computer; the phone shows it and opens the task.
+
+<a id="todo-take"></a>
+
+### A list given to agents
+
+`Take on` hands a whole list to the project's [coordinator](coordinator.md), which splits it into tasks. Nothing starts before the
+person confirms the split.
+
+- **Where**: the button in the list's head, `Take the list on` over the phone's add field, and `Take on` in the list's menu. The
+  button is there while the list has open to-dos without a task and has not been taken on yet, or has gained new ones since; the
+  menu item stays while there is anything to take. A list without a project asks for the project first.
+- It opens the coordinator with the person's message «Take on the list «…»». The coordinator reads the to-dos and shows
+  [the split on a card](coordinator.md#propose-list): small related to-dos in one task, independent ones apart, and those only the
+  person can do (a call, an agreement) left to them.
+- **Created**, every to-do of a task is [linked with it](#todo-task), and the task's prompt names its to-dos and no others. A task
+  with several to-dos can tick them off on the way: its agent calls `todo_ready {item}` when one of them is done.
+- **Later**, a to-do added after that, and one whose pull request was closed, has `Take on` on its row. It asks the coordinator for
+  that to-do alone.
+
+<a id="todo-progress"></a>
+
+### Progress of a list
+
+A list with at least one to-do given to a task shows how far it is. `todoWork` in `packages/core/src/todo-work.ts` tells where each to-do stands.
+
+- **Card** over the to-dos: `3 of 8 done`, on the computer also `2 PRs · 1 merged`; a bar of parts; and the counts under it, an empty one left out:
+
+  | Count | To-dos | Colour |
+  | --- | --- | --- |
+  | `3 done` | checked | `--green` |
+  | `2 wait for you` | the task has a request, a worker that waits, or a [pull request that waits](sidebar.md#pr-line) | `--amber` |
+  | `1 in progress` | the task is open and waits for nobody, one that waits its turn too | `--accent` |
+  | `2 yours` | no open task, or its pull request was closed | `--tint2` |
+
+- **A row** has a line under the title with the task's state, amber while it waits for the person: `After «…»`, what the agent does,
+  the stage of the pull request (`Ready to merge`, `Checks failed`), `Ready, the rest is in progress` for a to-do ticked off inside
+  a task with several. The pull request's number stands at the row's end, coloured by its stage; a click opens it. To-dos of one task
+  show the same number.
+- **The to-do is checked when its task is completed**, so after the merge for a task with a pull request
+  ([merge completes](tasks.md#merge-completes)). While the pull request only waits for the merge the to-do stays open. When the
+  person completes the task earlier, the to-do is checked and keeps the number.
+- A pull request closed without a merge leaves the to-do open with the red line `PR closed, the to-do stays open`.
+- The to-dos keep the person's order.
+- The same progress is in the coordinator's [`Now`](coordinator.md#now-lists) and, for one task, in its [Status](task-window.md#panel-status).
 
 <a id="todo-offer"></a>
 
@@ -203,7 +248,7 @@ person adds it.
 ### Files
 
 `~/.brigadir/todo/<id>.json`, one per list ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, list: {id, name, project:
-<id>|null, createdAt, updatedAt, items: [{id, title, description, done, doneAt, open, createdAt, source, remind, on, task, doneBy, offer}]}}`, `source`
+<id>|null, createdAt, updatedAt, takenAt, items: [{id, title, description, done, doneAt, open, createdAt, source, remind, on, task, doneBy, offer}]}}`, `source`
 being `null` or `{kind: "slack", permalink, channel, author, ts, mention}`, `channel` as shown (`#b2c`, or the person of a direct message).
 `remind` is optional (missing = none): `{at, timeZone, repeat, sound?, firedAt}` — `at` the next time (ISO with offset),
 `timeZone` IANA, `repeat` `null` · `daily` · `weekdays` · `weekly` · `monthly` (the weekday or day of month of `at`),
@@ -212,7 +257,9 @@ being `null` or `{kind: "slack", permalink, channel, author, ts, mention}`, `cha
 one whose day the month lacks. That day falls on the month's last day, and the next month has its day again (the 31st →
 28 February → 31 March). The rest are optional too: `on` `{event, project, target, sound?, outcome?}` — `event`
 `pr-merged` · `task-completed` · `ci-failed`, `target` `{kind: "task", id, title}` or `{kind: "pr", url, number, title}`,
-`outcome` set when the wait ended; `task` `{projectId, id, title, settled?}`, `settled` once its completion was taken;
+`outcome` set when the wait ended; `task` `{projectId, id, title, ready?, settled?, pr?}`, `ready` once its agent ticked the to-do off,
+`settled` once its completion was taken, `pr` `{number, url, merged?}` of the task at that moment;
+the list's `takenAt` when it was last taken on (missing = never);
 `doneBy` `"agent"`; `offer` the key of the offer it was made from. Id `todo-<base36>`. Writes are serialized
 per list; a change from the Slack section or the chat while the list is open shows at once (`todo:changed`).
 
@@ -224,12 +271,12 @@ The [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-tools) gets
 list?, remind?, when?}` (the list by name; a missing list in that project is made; `remind` is `{at, repeat?, sound?}` in the
 computer's zone, so «нагадай о 17:00 подзвонити» is one call; `when` is `{event, task?}`, the task by its id or name, for a reminder
 [on an event](#todo-event)), `todo_remind {item, at?, repeat?, sound?, when?}` (sets,
-changes or, with neither `at` nor `when`, removes the reminder of an existing item) and `todo_lists {project?}` (names, counts, open
-items with their reminders), and `todo_suggest` to [offer](#todo-offer) one. `todo_add` leaves a card with the item, its reminder chip and `Open list`.
+changes or, with neither `at` nor `when`, removes the reminder of an existing item) and `todo_lists {project?}` (ids, names, counts, open
+items with their descriptions and reminders), and `todo_suggest` to [offer](#todo-offer) one. `todo_add` leaves a card with the item, its reminder chip and `Open list`.
 
 <a id="todo-agent-tools"></a>
 The root agent of a task (solo, Auto, foreman: the agents with the person's tools,
-[tools-awareness](agents-and-providers.md#tools-awareness)) gets the same four tools while the module is on, so «нагадай
+[tools-awareness](agents-and-providers.md#tools-awareness)) gets the same four tools while the module is on, and `todo_ready {item}` for a to-do of [its own task](#todo-take), so «нагадай
 мені завтра об 11:00 глянути PR» becomes a to-do with a reminder, not a task. Its `todo_add` without `project` goes to
 the task's project; `project: "none"` is `No project`; `when` without `task` is about this task. The tool row in the task's chat shows the to-do's title, and the
 answer — the list, the project and the reminder — unfolds under it. Crew workers, reviewers and the arbiter do not get them.

@@ -6,6 +6,8 @@ vi.mock('./task-state', () => ({
 	openTaskPR: () => {},
 	useTaskState: () => [{ prHanded: [] }, () => {}],
 }));
+const todo = vi.hoisted(() => ({ lists: [] as unknown[] }));
+vi.mock('./todo-data', () => ({ useTodoListsWhile: () => todo.lists }));
 
 const task: AgentTask = {
 	projectId: 'p',
@@ -45,4 +47,20 @@ it('names the changed files and who started the task; a worker has no starter, a
 	expect(draw({ startedBy: { bot: 'scout', name: 'Scout' } })).toContain('Scout');
 	expect(draw({ crewTaskId: 'lead' })).not.toContain('Started by');
 	expect(draw({ transport: 'terminal' })).not.toContain('Autonomy');
+});
+
+it('lists the to-dos of a task made from several, with how many are ready (spec/task-window#panel-status)', () => {
+	const item = (title: string, extra = {}) => ({
+		id: `item-${title}`,
+		title,
+		done: false,
+		task: { projectId: 'p', id: 't', title: 'Cart', ...extra },
+	});
+	todo.lists = [{ id: 'todo-l', items: [item('one', { ready: true }), item('two')] }];
+	const html = draw();
+	expect(html).toContain('data-status="todos"');
+	expect(html).toContain('1 of 2 ready');
+	todo.lists = [{ id: 'todo-l', items: [item('one')] }];
+	expect(draw()).not.toContain('data-status="todos"');
+	todo.lists = [];
 });

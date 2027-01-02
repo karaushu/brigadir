@@ -15,7 +15,9 @@ import {
 import { AwayCard } from './AwayCard';
 import { useWorkspace } from './store';
 import { BrigadirChat } from './BrigadirChat';
-import { NowList, type NowProps } from './CoordinatorNow';
+import { NowList, nowLists, type NowProps } from './CoordinatorNow';
+import { useTodoListsWhile } from './todo-data';
+import { useTodoFacts } from './todo-take';
 import { useCoordinatorWork } from './CoordinatorWork';
 import { useDueTodos } from './DueTodos';
 import { lookFacts, useAway } from './coordinator-facts';
@@ -29,6 +31,7 @@ import { FoldButton } from './ui/FoldButton';
 import { notify, toastError } from './ui/Toast';
 import s from './CoordinatorView.module.css';
 
+const noTasks: readonly AgentTask[] = [];
 /**
  * spec/coordinator#coordinator-view: a project's coordinator — its permanent chat in the middle and `Now` on the right; in a narrow window
  * `Now` is a strip over the chat.
@@ -95,9 +98,14 @@ export function CoordinatorView({
 		),
 		away = useAway(project.id, facts, ready);
 	const work = useCoordinatorWork(project.id, tasks),
-		todos = useDueTodos(
-			project.id,
-			useWorkspace((state) => state.appearance.modules.todo)
+		todoOn = useWorkspace((state) => state.appearance.modules.todo),
+		todos = useDueTodos(project.id, todoOn),
+		allTasks = useWorkspace((state) => state.workspace?.tasks ?? noTasks),
+		todoFacts = useTodoFacts(allTasks),
+		todoLists = useTodoListsWhile(todoOn),
+		lists = useMemo(
+			() => nowLists(todoLists, project.id, todoFacts),
+			[todoLists, project.id, todoFacts]
 		),
 		matters = useMatters(bots),
 		asking = useMemo(() => mattersAsking(matters, project.id), [matters, project.id]),
@@ -145,6 +153,8 @@ export function CoordinatorView({
 			{...rest}
 			parts={parts}
 			todos={todos}
+			lists={lists}
+			onOpenList={(item) => useWorkspace.getState().openTodo(item.id)}
 			onOpenTodo={({ list, item }) => useWorkspace.getState().openTodo(list.id, item.id)}
 			onTodoFailed={() => toastError(t(locale, 'Could not save the to-do.'))}
 			permissionOf={permissionOf}

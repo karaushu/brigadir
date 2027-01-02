@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
 	taskPR,
+	taskPRClosed,
 	taskPRWaits as stageWaits,
 	type AgentTask,
 	type PullRequestSummary,
@@ -14,10 +15,15 @@ import {
  */
 type TaskPRs = {
 	byTask: ReadonlyMap<string, TaskPR>;
+	/** Tasks whose pull request was closed without a merge (spec/todo-and-slack-inbox#todo-progress). */ closed: ReadonlySet<string>;
 	/** The bots' reviews of these pull requests (spec/task-window#panel-status). */ reviews: readonly ReviewerRow[];
 };
 const noReviews: readonly ReviewerRow[] = [];
-export const useTaskPRs = create<TaskPRs>(() => ({ byTask: new Map(), reviews: noReviews }));
+export const useTaskPRs = create<TaskPRs>(() => ({
+	byTask: new Map(),
+	closed: new Set(),
+	reviews: noReviews,
+}));
 
 const taskKey = (task: Pick<AgentTask, 'projectId' | 'id'>) => `${task.projectId}/${task.id}`;
 const samePR = (a: TaskPR, b: TaskPR) =>
@@ -53,6 +59,14 @@ export function setTaskPRs(
 		}
 	}
 	if (changed || next.size !== before.size) useTaskPRs.setState({ byTask: next });
+	const closed = new Set(
+			items.length
+				? tasks.filter((task) => !next.has(taskKey(task)) && taskPRClosed(task, items)).map(taskKey)
+				: []
+		),
+		known = useTaskPRs.getState().closed;
+	if (closed.size !== known.size || [...closed].some((key) => !known.has(key)))
+		useTaskPRs.setState({ closed });
 	if (useTaskPRs.getState().reviews !== reviews) useTaskPRs.setState({ reviews });
 }
 

@@ -1,4 +1,5 @@
 import {
+	completedPR,
 	todoEventOutcome,
 	type AgentTask,
 	type PullRequestSummary,
@@ -41,7 +42,7 @@ export class TodoLinks {
 			if (link && !link.settled) {
 				const task = tasks.find((one) => one.projectId === link.projectId && one.id === link.id);
 				if (task?.status === 'completed') {
-					await store.completeByTask(list.id, item.id);
+					await store.completeByTask(list.id, item.id, completedPR(task));
 					continue;
 				}
 			}

@@ -5,15 +5,11 @@ import {
 	todoReminderLabel,
 	type Locale,
 	type MessageKey,
-	type AgentTask,
 	type TodoItem,
 	type TodoRemind,
 	type TodoSource,
-	type TodoTaskLink,
 } from '@brigadir/core';
 import { ChatCardChip } from './ui/ChatCard';
-import { StatusIcon } from './ui/Controls';
-import { statusLabels } from './task-line';
 import { Glyph } from './ui/Glyph';
 
 /**
@@ -83,44 +79,6 @@ export function WhenChip({
 		</ChatCardChip>
 	);
 }
-/**
- * spec/todo-and-slack-inbox#todo-task: the task made from a to-do — its state, or `Done by agent` once its completion checked the to-do. A click
- * opens the task; one that is gone has no chip.
- */
-export function TaskChip({
-	locale,
-	link,
-	task,
-	byAgent,
-	size,
-	onOpen,
-}: {
-	locale: Locale;
-	link: TodoTaskLink;
-	task: AgentTask | undefined;
-	byAgent: boolean;
-	size?: 's';
-	onOpen?: () => void;
-}) {
-	if (!task && !byAgent) return null;
-	const status = task?.status ?? 'completed',
-		label = t(locale, byAgent ? 'Done by agent' : statusLabels[status]);
-	return (
-		<ChatCardChip
-			size={size}
-			title={`${t(locale, 'Open task')} · ${task?.title ?? link.title}`}
-			data-todo-task={link.id}
-			onClick={task && onOpen}>
-			{byAgent ? (
-				<Glyph name="helmet" size={11} />
-			) : (
-				<StatusIcon status={status} label={label} size={11} />
-			)}
-			<span>{label}</span>
-		</ChatCardChip>
-	);
-}
-
 const sourceTime = (ts: string) => {
 	const seconds = Number(ts.split('.')[0]);
 	return Number.isFinite(seconds) && seconds > 0 ? formatTime(seconds * 1000) : '';

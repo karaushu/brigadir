@@ -73,3 +73,35 @@ it('says when each task starts and counts the checked ones (spec/coordinator#pro
 	});
 	for (const part of ['Started', 'Could not create', 'Not created']) expect(done).toContain(part);
 });
+it('shows the to-dos of a list split under their tasks and those left for the person (spec/coordinator#propose-list)', () => {
+	const todo = (title: string) => ({ id: `item-${title}`, title });
+	const card: TasksCard = {
+		type: 'tasks',
+		id: 'c',
+		project: 'b2c',
+		title: 'Release',
+		state: 'proposed',
+		list: { id: 'todo-l', name: 'Release 2.0' },
+		items: [
+			{ title: 'Small', prompt: '', start: 'now', chosen: true, todos: [todo('a'), todo('b')] },
+			{ title: 'Later', prompt: '', start: 'now', chosen: false, todos: [todo('c')] },
+		],
+		rest: [todo('call')],
+	};
+	const show = (value: TasksCard, locale: 'en' | 'uk' = 'en') =>
+		renderToStaticMarkup(
+			<TasksCardView card={value} locale={locale} onAnswer={() => {}} onOpenTask={() => {}} />
+		);
+	const html = show(card);
+	// The unchecked task does not cover its to-do.
+	expect(text(html)).toContain('Release 2.0 · 2 of 4 to-dos');
+	expect(text(html)).toContain('|Left for you|');
+	expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(4);
+	expect(text(show(card, 'uk'))).toContain('Release 2.0 · 2 справи із 4');
+	const made = show({
+		...card,
+		state: 'created',
+		items: card.items.map((item) => ({ ...item, task: { projectId: 'p1', id: item.title } })),
+	});
+	expect(made).not.toContain('aria-haspopup');
+});

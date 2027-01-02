@@ -14,7 +14,14 @@ import {
 	todoListMatches,
 	todoListName,
 	todoReminderDue,
+	listTakeable,
+	takeableTodos,
 	todoChip,
+	todoPR,
+	todoProgress,
+	todoTakeable,
+	todoWork,
+	todoWorked,
 	todoCount,
 	todoEventKinds,
 	todoReminderPresets,
@@ -27,11 +34,13 @@ import {
 	type TodoList,
 	type TodoRemind,
 	type TodoRepeat,
+	type TodoWork,
 } from '@brigadir/core';
 import { Button, Choice, Segments } from '../../renderer/ui/Controls';
 import { Glyph } from '../../renderer/ui/Glyph';
 import { StatusTile } from '../../renderer/ui/StatusTile';
-import { SourceChip, TaskChip, WhenChip } from '../../renderer/TodoChips';
+import { SourceChip, WhenChip } from '../../renderer/TodoChips';
+import { TodoPRChip, TodoProgressCard, TodoWorkLine } from '../../renderer/TodoProgress';
 import { eventLabels, targetValue, useTodoTargets } from '../../renderer/todo-event';
 import type { TodoReminderValue } from '../../renderer/TodoScreen';
 import {
@@ -60,6 +69,7 @@ import { Toast } from '../ui/Toast';
 import { back, leaveScreen, navigate, openSheet, useRouter } from '../router';
 import { useMobile, useOffline } from '../store';
 import { writeTodo } from '../data';
+import { openTodoPR, takeTodo, useCoordinatorTasks } from '../tools/coordinator';
 import s from './Todo.module.css';
 import screen from './Screen.module.css';
 import sheets from './Sheets.module.css';
@@ -221,7 +231,7 @@ const todayParts = [
 ] as const;
 /** spec/todo-and-slack-inbox#todo-item: a checked to-do stays struck in its place this long before it goes under `Done · N`. */
 const doneDelay = 1000;
-type Notice = { text: string; label: 'Undo (toast)' | 'Open list'; run(): void };
+type Notice = { text: string; label: 'Undo (toast)' | 'Open list' | 'Retry (link)'; run(): void };
 const noTasks: AgentTask[] = [];
 const taskOf = (tasks: readonly AgentTask[], { task }: TodoItem) =>
 	task && tasks.find((one) => one.projectId === task.projectId && one.id === task.id);
@@ -251,7 +261,8 @@ export function TodoListScreen({
 				: list,
 		itemOf = (id: string) => ownerOf(id)?.items.find((item) => item.id === id);
 	const [failed, setFailed] = useState(false),
-		[doneOpen, setDoneOpen] = useState(false),
+		/** spec/todo-and-slack-inbox#todo-entry: what agents did is in sight, until the person folds it. */
+		[foldedDone, setDoneOpen] = useState<boolean | null>(null),
 		/** The to-dos just checked, as they were: they keep their place for a second. */
 		[held, setHeld] = useState<ReadonlyMap<string, TodoItem>>(new Map()),
 		/** spec/todo-and-slack-inbox#todo-when: the words of a time the person left in the text. */
@@ -267,6 +278,26 @@ export function TodoListScreen({
 		const timer = setTimeout(() => setNotice(null), 6000);
 		return () => clearTimeout(timer);
 	}, [notice]);
+	const { todo: facts } = useCoordinatorTasks(list?.project ?? null),
+		doneOpen = foldedDone ?? (!!list && todoWorked(list)),
+		progress = list && todoWorked(list) ? todoProgress(list, facts) : null,
+		/** What waits for the project to be chosen: the list, or one to-do of it. */
+		taking = useRef<{ item?: TodoItem } | null>(null);
+	const take = async (item?: TodoItem, chosen?: string) => {
+		if (!list) return;
+		const into = chosen ?? projects.find((one) => one.id === list.project)?.id;
+		if (!into) {
+			taking.current = item ? { item } : {};
+			return openSheet({ kind: 'todo-project' });
+		}
+		await takeTodo(locale, into, list, item).catch(() =>
+			setNotice({
+				text: t(locale, 'Could not open the coordinator.'),
+				label: 'Retry (link)',
+				run: () => void take(item, into),
+			})
+		);
+	};
 	const target = itemId && itemOf(itemId) ? itemId : null;
 	useEffect(() => {
 		// spec/remote-access-and-mobile#phone-todo: the address of a to-do opens its sheet once; «back» closes it and stays in the list.
@@ -432,7 +463,12 @@ export function TodoListScreen({
 			item={item}
 			struck={item.done || held.has(item.id)}
 			of={list ? null : ownerOf(item.id)}
-			task={taskOf(tasks, item)}
+			work={todoWork(item, facts)}
+			take={
+				list && !offline && todoTakeable(item, list, todoWork(item, facts))
+					? () => void take(item)
+					: undefined
+			}
 			locale={locale}
 			toggle={() => void toggle(item)}
 		/>
@@ -465,6 +501,11 @@ export function TodoListScreen({
 			)}
 			<div className={screen.scroll}>
 				<div className={offline ? `${s.items} ${screen.dim}` : s.items} inert={offline}>
+					{progress && (
+						<div className={s.progress}>
+							<TodoProgressCard progress={progress} locale={locale} size="l" />
+						</div>
+					)}
 					{parts.map((part) => (
 						<section key={part.id} data-todo-part={part.id}>
 							{part.label && <GroupHead name={t(locale, part.label)} count={part.items.length} />}
@@ -483,7 +524,7 @@ export function TodoListScreen({
 								className={s.doneHead}
 								aria-expanded={doneOpen}
 								data-todo-done
-								onClick={() => setDoneOpen((value) => !value)}>
+								onClick={() => setDoneOpen(!doneOpen)}>
 								<Icon name="chevr" size={16} />
 								{t(locale, 'Done · {n}').replace(
 									'{n}',
@@ -503,6 +544,15 @@ export function TodoListScreen({
 					data={{ 'data-todo-add': '' }}
 					over={(text) => {
 						const { words, remind } = todoDraft(text, kept);
+						if (!text && list && listTakeable(list, facts))
+							return (
+								<div className={s.take} data-size="xl">
+									<Button data-todo-take onClick={() => void take()}>
+										<Glyph name="helmet" size={18} />
+										{t(locale, 'Take the list on')}
+									</Button>
+								</div>
+							);
 						return (
 							remind && (
 								<div className={s.when}>
@@ -549,6 +599,27 @@ export function TodoListScreen({
 			)}
 			{list && sheet?.kind === 'todo-actions' && (
 				<Sheet label={t(locale, 'List actions')} title={name} locale={locale} close={back}>
+					{takeableTodos(list, facts).length > 0 && (
+						<Group>
+							<SheetRow
+								icon={
+									<RowIcon>
+										<Glyph name="helmet" size={18} />
+									</RowIcon>
+								}
+								title={t(locale, 'Take the list on')}
+								sub={t(
+									locale,
+									'The coordinator splits the list into tasks and shows them to you first'
+								)}
+								data={{ 'todo-take-list': '' }}
+								onClick={() => {
+									back();
+									void take();
+								}}
+							/>
+						</Group>
+					)}
 					<Group>
 						<SheetRow
 							icon={
@@ -570,7 +641,10 @@ export function TodoListScreen({
 							sub={project?.name ?? t(locale, 'No project')}
 							chevron
 							data={{ 'todo-project': '' }}
-							onClick={() => openSheet({ kind: 'todo-project' })}
+							onClick={() => {
+								taking.current = null;
+								openSheet({ kind: 'todo-project' });
+							}}
 						/>
 					</Group>
 					<Group>
@@ -607,12 +681,16 @@ export function TodoListScreen({
 					locale={locale}
 					glyph="todo"
 					value={list.project}
-					choose={(value) =>
+					choose={(value) => {
+						const then = taking.current;
+						taking.current = null;
 						void write(
 							(id) => window.brigadir.setTodoListProject(id, value),
 							(before) => ({ ...before, project: value })
-						)
-					}
+						).then((saved) => {
+							if (saved && then && value) void take(then.item, value);
+						});
+					}}
 					data={(id) => ({ 'todo-project-choice': id })}
 				/>
 			)}
@@ -717,19 +795,21 @@ function TodoRow({
 	item,
 	struck,
 	of,
-	task,
+	work,
+	take,
 	locale,
 	toggle,
 }: {
 	item: TodoItem;
 	struck: boolean;
 	/** On `Today`: the list the to-do stands on. */ of: TodoList | null;
-	task: AgentTask | undefined;
+	work: TodoWork;
+	/** spec/todo-and-slack-inbox#todo-take: offered on a to-do added later. */ take:
+		(() => void) | undefined;
 	locale: Locale;
 	toggle(): void;
 }) {
-	const chip = struck ? null : todoChip(locale, item, Date.now()),
-		byAgent = item.done && item.doneBy === 'agent';
+	const chip = struck ? null : todoChip(locale, item, Date.now());
 	return (
 		<div
 			role="listitem"
@@ -751,15 +831,30 @@ function TodoRow({
 				<span className={s.title}>{item.title}</span>
 				{item.description && <span className={s.description}>{item.description}</span>}
 				{of && <span className={s.description}>{todoListName(locale, of)}</span>}
-				{(item.source || (item.task && (task || byAgent))) && (
+				<TodoWorkLine item={item} work={work} locale={locale} size="l" />
+				{item.source && (
 					<span className={s.chips}>
-						{item.task && (
-							<TaskChip locale={locale} link={item.task} task={task} byAgent={byAgent} />
-						)}
-						{item.source && <SourceChip locale={locale} source={item.source} />}
+						<SourceChip locale={locale} source={item.source} />
 					</span>
 				)}
 			</button>
+			{take && (
+				<span className={s.tail} data-size="l">
+					<Button data-todo-take-item onClick={take}>
+						{t(locale, 'Take on')}
+					</Button>
+				</span>
+			)}
+			{todoPR(item, work) && (
+				<span className={s.tail}>
+					<TodoPRChip
+						item={item}
+						work={work}
+						locale={locale}
+						onOpen={() => openTodoPR(item, work)}
+					/>
+				</span>
+			)}
 			{chip && (
 				<span
 					className={s.remind}

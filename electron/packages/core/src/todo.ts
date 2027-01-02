@@ -26,8 +26,20 @@ export type TodoSource = {
 	/** The Slack section's mention id it came from. */
 	mention: string;
 };
-/** spec/todo-and-slack-inbox#todo-task: the task made from a to-do. `settled` — its completion has checked the to-do once already. */
-export type TodoTaskLink = { projectId: string; id: string; title: string; settled?: true };
+/** The pull request a to-do keeps once its task is completed, also after the task is deleted. */
+export type TodoPR = { number: number; url: string; merged?: true };
+/**
+ * spec/todo-and-slack-inbox#todo-task: the task made from a to-do. `ready` — its agent ticked the to-do off; `settled` — the task's
+ * completion has checked the to-do once already.
+ */
+export type TodoTaskLink = {
+	projectId: string;
+	id: string;
+	title: string;
+	ready?: true;
+	settled?: true;
+	pr?: TodoPR;
+};
 export type TodoItem = {
 	id: string;
 	title: string;
@@ -56,6 +68,8 @@ export type TodoList = {
 	project: string | null;
 	createdAt: string;
 	updatedAt: string;
+	/** spec/todo-and-slack-inbox#todo-take: when it was last given to agents; missing — never. */
+	takenAt?: string;
 	items: TodoItem[];
 };
 export type TodoDocument = { schemaVersion: 1; list: TodoList };
@@ -143,9 +157,17 @@ export function isTodoTaskLink(value: unknown): value is TodoTaskLink {
 		isId(value.projectId) &&
 		isId(value.id) &&
 		text(value.title, todoLimits.title) &&
-		(value.settled === undefined || value.settled === true)
+		(value.ready === undefined || value.ready === true) &&
+		(value.settled === undefined || value.settled === true) &&
+		(value.pr === undefined || isTodoPR(value.pr))
 	);
 }
+const isTodoPR = (value: unknown): value is TodoPR =>
+	isRecord(value) &&
+	Number.isSafeInteger(value.number) &&
+	text(value.url, 2000) &&
+	/^https?:\/\//.test(value.url as string) &&
+	(value.merged === undefined || value.merged === true);
 export function isTodoList(value: unknown): value is TodoList {
 	return (
 		isRecord(value) &&
@@ -154,6 +176,7 @@ export function isTodoList(value: unknown): value is TodoList {
 		(value.project === null || isId(value.project)) &&
 		time(value.createdAt) &&
 		time(value.updatedAt) &&
+		(value.takenAt === undefined || time(value.takenAt)) &&
 		Array.isArray(value.items) &&
 		value.items.length <= todoLimits.items &&
 		value.items.every(isTodoItem) &&
@@ -268,7 +291,7 @@ const agentNote = (item: TodoItem) => {
 	];
 	return notes.length ? ` (${notes.join('; ')})` : '';
 };
-/** spec/todo-and-slack-inbox#todo-chat-tools: `todo_lists` for the agent — names, counts and open items (English, rule 12). */
+/** spec/todo-and-slack-inbox#todo-chat-tools: `todo_lists` for the agent — ids, names, counts and open items (English, rule 12). */
 export function todoListsText(
 	lists: readonly TodoList[],
 	projectName: (id: string | null) => string
@@ -279,9 +302,12 @@ export function todoListsText(
 			const { done, total } = todoCounts(list);
 			const open = openTodoItems(list)
 				.slice(0, 50)
-				.map((item) => `  - [${item.id}] ${item.title.slice(0, 200)}${agentNote(item)}`);
+				.map((item) => {
+					const about = item.description.replace(/\s+/g, ' ').trim();
+					return `  - [${item.id}] ${item.title.slice(0, 200)}${agentNote(item)}${about ? `: ${about.slice(0, 300)}${about.length > 300 ? '…' : ''}` : ''}`;
+				});
 			return [
-				`${list.name.trim() || 'Untitled list'} (${projectName(list.project)}) — ${done} of ${total} done`,
+				`[${list.id}] ${list.name.trim() || 'Untitled list'} (${projectName(list.project)}) — ${done} of ${total} done`,
 				...open,
 			].join('\n');
 		})

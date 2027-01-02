@@ -43,7 +43,7 @@ import {
 	composerMentionSign,
 	composerMenuTaskIcon,
 } from './ui/ComposerIsland';
-import { botDuty, useBotDirectory } from './bots-data';
+import { botDuty, botName, useBotDirectory } from './bots-data';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { ComposerSend } from './ComposerSend';
 import { attachmentPillTitle } from './composer-mentions';
@@ -421,12 +421,13 @@ export const ChatComposer = forwardRef<
 				id: 'bots',
 				label: t(locale, 'Bots'),
 				items: bots.flatMap(({ bot }, slot) => {
-					if (bot.id === mentions.bot || !matches(bot.name)) return [];
+					const name = botName(bot, locale);
+					if (bot.id === mentions.bot || !matches(name)) return [];
 					const tail = botDuty(bot, workspaceProjects ?? []);
 					return [
 						{
 							key: 'bot:' + bot.id,
-							label: bot.name,
+							label: name,
 							tail,
 							title: tail,
 							icon: <BotIcon bot={bot} slot={slot} size={16} />,
@@ -476,7 +477,7 @@ export const ChatComposer = forwardRef<
 			return {
 				kind: 'pill',
 				type: 'bot',
-				label: bot?.name ?? token.id,
+				label: bot ? botName(bot, locale) : token.id,
 				glyph: glyphs.helmet,
 				tile: bot && <BotIcon bot={bot} slot={slot} size={12} />,
 				missing: !bot,

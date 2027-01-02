@@ -1,5 +1,5 @@
 import { BotIcon, ProjectIcon } from './ProjectIcon';
-import { useBotDirectory } from '../bots-data';
+import { botName, useBotDirectory } from '../bots-data';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -161,7 +161,7 @@ export function PromptText({
 			return (
 				<span key={key} className={styles.pill} data-kind="bot">
 					{bot && <BotIcon bot={bot} slot={slot} size={12} />}
-					<span>{bot?.name ?? token.id}</span>
+					<span>{bot ? botName(bot, locale) : token.id}</span>
 				</span>
 			);
 		}
